@@ -11,8 +11,8 @@ import lombok.Setter;
 @AllArgsConstructor
 public class Associate {
     private UUID id;
+    private UUID userId;
     private String name;
     private String email;
-    private String password;
     private AssociateType type;
 }

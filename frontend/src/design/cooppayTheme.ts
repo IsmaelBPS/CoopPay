@@ -34,9 +34,9 @@ export const cooppayTheme = defineTheme({
     '--duration-slow': '320ms',
     '--duration-slow-max': '400ms',
     '--duration-exit': '200ms',
-    '--ease-standard': 'cubic-bezier(0.4, 0, 0.2, 1)',
-    '--ease-entrance': 'cubic-bezier(0.2, 0, 0, 1)',
-    '--ease-move': 'cubic-bezier(0.4, 0, 0.2, 1)',
-    '--ease-exit': 'cubic-bezier(0.4, 0, 1, 1)',
+    '--ease-standard': 'cubic-bezier(0.23, 1, 0.32, 1)',
+    '--ease-entrance': 'cubic-bezier(0.23, 1, 0.32, 1)',
+    '--ease-move': 'cubic-bezier(0.77, 0, 0.175, 1)',
+    '--ease-exit': 'cubic-bezier(0.23, 1, 0.32, 1)',
   },
 });

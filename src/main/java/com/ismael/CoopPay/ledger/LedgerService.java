@@ -2,6 +2,7 @@ package com.ismael.CoopPay.ledger;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -27,6 +28,7 @@ public class LedgerService {
     private final LedgerRepository ledgerRepository;
     private final MeterRegistry meterRegistry;
 
+    /** Depósito e saque não têm conta de destino. */
     @Transactional
     public LedgerEntry recordEntry(
             UUID transactionId,
@@ -38,7 +40,29 @@ public class LedgerService {
             String idempotencyKey,
             String description
     ) {
+        return recordEntry(transactionId, accountId, entryType, operationType, amount, balanceAfter,
+                idempotencyKey, description, null);
+    }
+
+    @Transactional
+    public LedgerEntry recordEntry(
+            UUID transactionId,
+            UUID accountId,
+            LedgerEntryType entryType,
+            LedgerOperationType operationType,
+            BigDecimal amount,
+            BigDecimal balanceAfter,
+            String idempotencyKey,
+            String description,
+            UUID targetAccountId
+    ) {
         validateEntryInput(transactionId, accountId, entryType, operationType, amount, balanceAfter, idempotencyKey);
+
+        boolean isTransfer = operationType == LedgerOperationType.TRANSFER;
+        // Se existir mas não for uma transferência
+        if (isTransfer != (targetAccountId != null)) {
+            throw new IllegalArgumentException("Conta de destino deve ser informada apenas em transferências");
+        }
 
         LedgerEntry candidate = new LedgerEntry(
                 null,
@@ -50,7 +74,8 @@ public class LedgerService {
                 balanceAfter,
                 idempotencyKey,
                 description,
-                null
+                null,
+                targetAccountId
         );
         // Insert atômico: quem perde a corrida cai no ramo idempotente em vez de estourar unique violation.
         boolean inserted = ledgerRepository.insertIfAbsent(candidate);
@@ -58,10 +83,7 @@ public class LedgerService {
                 idempotencyKey, accountId, entryType).orElseThrow();
 
         if (!inserted) {
-            if (saved.getAmount().compareTo(amount) != 0 || saved.getOperationType() != operationType) {
-                throw new ResourceConflictException(
-                        "Chave de idempotência já utilizada com dados diferentes: " + idempotencyKey);
-            }
+            assertSamePayload(saved, idempotencyKey, amount, operationType, targetAccountId);
             meterRegistry.counter(
                     "cooppay.ledger.entries.idempotent_hits",
                     "entry_type", entryType.name(),
@@ -82,7 +104,7 @@ public class LedgerService {
         return saved;
     }
 
-    /** Lançamento já registrado com a mesma chave; conflito se a chave foi usada com dados diferentes. */
+    /** Depósito e saque: replay sem conta de destino. */
     @Transactional(readOnly = true)
     public Optional<LedgerEntry> findReplay(
             String idempotencyKey,
@@ -91,12 +113,22 @@ public class LedgerService {
             LedgerOperationType operationType,
             BigDecimal amount
     ) {
+        return findReplay(idempotencyKey, accountId, entryType, operationType, amount, null);
+    }
+
+    /** Lançamento já registrado com a mesma chave; conflito se a chave foi usada com dados diferentes. */
+    @Transactional(readOnly = true)
+    public Optional<LedgerEntry> findReplay(
+            String idempotencyKey,
+            UUID accountId,
+            LedgerEntryType entryType,
+            LedgerOperationType operationType,
+            BigDecimal amount,
+            UUID targetAccountId
+    ) {
         return ledgerRepository.findByIdempotencyKeyAndAccountIdAndEntryType(idempotencyKey, accountId, entryType)
                 .map(saved -> {
-                    if (saved.getAmount().compareTo(amount) != 0 || saved.getOperationType() != operationType) {
-                        throw new ResourceConflictException(
-                                "Chave de idempotência já utilizada com dados diferentes: " + idempotencyKey);
-                    }
+                    assertSamePayload(saved, idempotencyKey, amount, operationType, targetAccountId);
                     return saved;
                 });
     }
@@ -115,6 +147,22 @@ public class LedgerService {
     @Transactional(readOnly = true)
     public List<LedgerEntry> findByTransactionId(UUID transactionId) {
         return ledgerRepository.findByTransactionId(transactionId);
+    }
+
+    /** Mesma chave só é replay se valor, operação e destino forem iguais. */
+    private void assertSamePayload(
+            LedgerEntry saved,
+            String idempotencyKey,
+            BigDecimal amount,
+            LedgerOperationType operationType,
+            UUID targetAccountId
+    ) {
+        if (saved.getAmount().compareTo(amount) != 0
+                || saved.getOperationType() != operationType
+                || !Objects.equals(saved.getTargetAccountId(), targetAccountId)) {
+            throw new ResourceConflictException(
+                    "Chave de idempotência já utilizada com dados diferentes: " + idempotencyKey);
+        }
     }
 
     private void validateEntryInput(

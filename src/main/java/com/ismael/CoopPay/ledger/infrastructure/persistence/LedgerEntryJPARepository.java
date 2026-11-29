@@ -29,9 +29,9 @@ public interface LedgerEntryJPARepository extends JpaRepository<LedgerEntryEntit
     @Modifying
     @Query(value = """
             INSERT INTO ledger_entries (id, transaction_id, account_id, entry_type, operation_type,
-                                        amount, balance_after, idempotency_key, description, created_at)
+                                        amount, balance_after, idempotency_key, description, created_at, target_account_id)
             VALUES (:id, :transactionId, :accountId, :entryType, :operationType,
-                    :amount, :balanceAfter, :idempotencyKey, :description, :createdAt)
+                    :amount, :balanceAfter, :idempotencyKey, :description, :createdAt, :targetAccountId)
             ON CONFLICT ON CONSTRAINT uk_ledger_idempotency_account_entry DO NOTHING
             """, nativeQuery = true)
     int insertIfAbsent(
@@ -44,6 +44,7 @@ public interface LedgerEntryJPARepository extends JpaRepository<LedgerEntryEntit
             @Param("balanceAfter") BigDecimal balanceAfter,
             @Param("idempotencyKey") String idempotencyKey,
             @Param("description") String description,
-            @Param("createdAt") Instant createdAt
+            @Param("createdAt") Instant createdAt,
+            @Param("targetAccountId") UUID targetAccountId
     );
 }

@@ -25,6 +25,9 @@ import com.ismael.CoopPay.associate.domain.AssociateRepository;
 import com.ismael.CoopPay.associate.domain.AssociateType;
 import com.ismael.CoopPay.shared.exception.ResourceConflictException;
 import com.ismael.CoopPay.shared.exception.ResourceNotFoundException;
+import com.ismael.CoopPay.user.domain.User;
+import com.ismael.CoopPay.user.domain.UserRepository;
+import com.ismael.CoopPay.user.domain.UserRole;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -39,6 +42,9 @@ class AssociateServiceTest {
     private MeterRegistry meterRegistry = new SimpleMeterRegistry();
 
     @Mock
+    private UserRepository userRepository;
+
+    @Mock
     private PasswordEncoder passwordEncoder;
 
     @InjectMocks
@@ -47,11 +53,16 @@ class AssociateServiceTest {
     @Test
     void create_shouldSaveAndReturnAssociate_whenEmailDoesNotExist() {
         UUID generatedId = UUID.randomUUID();
-        when(associateRepository.existsByEmail("alice@coop.com")).thenReturn(false);
+        when(userRepository.existsByEmail("alice@coop.com")).thenReturn(false);
         when(passwordEncoder.encode("secret123")).thenReturn("hashed");
+        UUID userId = UUID.randomUUID();
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> {
+            User arg = inv.getArgument(0);
+            return new User(userId, arg.getEmail(), arg.getPasswordHash(), arg.getRole());
+        });
         when(associateRepository.save(any(Associate.class))).thenAnswer(inv -> {
             Associate arg = inv.getArgument(0);
-            return new Associate(generatedId, arg.getName(), arg.getEmail(), arg.getPassword(), arg.getType());
+            return new Associate(generatedId, arg.getUserId(), arg.getName(), arg.getEmail(), arg.getType());
         });
 
         Associate result = associateService.create("Alice", "alice@coop.com", "secret123", AssociateType.INDIVIDUAL);
@@ -59,7 +70,7 @@ class AssociateServiceTest {
         assertThat(result.getId()).isEqualTo(generatedId);
         assertThat(result.getName()).isEqualTo("Alice");
         assertThat(result.getEmail()).isEqualTo("alice@coop.com");
-        assertThat(result.getPassword()).isEqualTo("hashed");
+        assertThat(result.getUserId()).isEqualTo(userId);
         assertThat(result.getType()).isEqualTo(AssociateType.INDIVIDUAL);
 
         ArgumentCaptor<Associate> captor = ArgumentCaptor.forClass(Associate.class);
@@ -68,7 +79,11 @@ class AssociateServiceTest {
         assertThat(captured.getId()).isNull();
         assertThat(captured.getName()).isEqualTo("Alice");
         assertThat(captured.getEmail()).isEqualTo("alice@coop.com");
-        assertThat(captured.getPassword()).isEqualTo("hashed");
+        assertThat(captured.getUserId()).isEqualTo(userId);
+        ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(userCaptor.capture());
+        assertThat(userCaptor.getValue().getPasswordHash()).isEqualTo("hashed");
+        assertThat(userCaptor.getValue().getRole()).isEqualTo(UserRole.ASSOCIATE);
         assertThat(captured.getType()).isEqualTo(AssociateType.INDIVIDUAL);
         assertThat(meterRegistry.counter("cooppay.associates.operations", "action", "created").count()).isEqualTo(1.0);
     }
@@ -76,7 +91,7 @@ class AssociateServiceTest {
     @Test
     void create_shouldThrow_whenEmailAlreadyExists() {
         String email = "alice@coop.com";
-        when(associateRepository.existsByEmail(email)).thenReturn(true);
+        when(userRepository.existsByEmail(email)).thenReturn(true);
 
         assertThatThrownBy(() -> associateService.create("Alice", email, "secret123", AssociateType.INDIVIDUAL))
                 .isInstanceOf(ResourceConflictException.class)
@@ -88,7 +103,8 @@ class AssociateServiceTest {
     @Test
     void findById_shouldReturnAssociate_whenFound() {
         UUID id = UUID.randomUUID();
-        Associate expected = new Associate(id, "Alice", "alice@coop.com", "secret123", AssociateType.INDIVIDUAL);
+        UUID userId = UUID.randomUUID();
+        Associate expected = new Associate(id, userId, "Alice", "alice@coop.com", AssociateType.INDIVIDUAL);
         when(associateRepository.findById(id)).thenReturn(Optional.of(expected));
 
         Associate result = associateService.findById(id);
@@ -109,7 +125,8 @@ class AssociateServiceTest {
     @Test
     void update_shouldUpdateAssociate_whenEmailUnchanged() {
         UUID id = UUID.randomUUID();
-        Associate existing = new Associate(id, "Alice", "alice@coop.com", "secret123", AssociateType.INDIVIDUAL);
+        UUID userId = UUID.randomUUID();
+        Associate existing = new Associate(id, userId, "Alice", "alice@coop.com", AssociateType.INDIVIDUAL);
         when(associateRepository.findById(id)).thenReturn(Optional.of(existing));
         when(associateRepository.update(any(Associate.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -118,10 +135,9 @@ class AssociateServiceTest {
         assertThat(updated.getId()).isEqualTo(id);
         assertThat(updated.getName()).isEqualTo("Alice Silva");
         assertThat(updated.getEmail()).isEqualTo("alice@coop.com");
-        assertThat(updated.getPassword()).isEqualTo("secret123");
         assertThat(updated.getType()).isEqualTo(AssociateType.COMPANY);
 
-        verify(associateRepository, never()).existsByEmail(anyString());
+        verify(userRepository, never()).existsByEmail(anyString());
         verify(associateRepository).update(existing);
         assertThat(meterRegistry.counter("cooppay.associates.operations", "action", "updated").count()).isEqualTo(1.0);
     }
@@ -129,9 +145,11 @@ class AssociateServiceTest {
     @Test
     void update_shouldUpdateAssociate_whenNewEmailIsAvailable() {
         UUID id = UUID.randomUUID();
-        Associate existing = new Associate(id, "Alice", "alice@coop.com", "secret123", AssociateType.INDIVIDUAL);
+        UUID userId = UUID.randomUUID();
+        Associate existing = new Associate(id, userId, "Alice", "alice@coop.com", AssociateType.INDIVIDUAL);
         when(associateRepository.findById(id)).thenReturn(Optional.of(existing));
-        when(associateRepository.existsByEmail("alice.new@coop.com")).thenReturn(false);
+        when(userRepository.existsByEmail("alice.new@coop.com")).thenReturn(false);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(new User(userId, "alice@coop.com", "hash", UserRole.ASSOCIATE)));
         when(associateRepository.update(any(Associate.class))).thenAnswer(inv -> inv.getArgument(0));
 
         Associate updated = associateService.update(id, "Alice Silva", "alice.new@coop.com", AssociateType.COMPANY);
@@ -139,8 +157,10 @@ class AssociateServiceTest {
         assertThat(updated.getName()).isEqualTo("Alice Silva");
         assertThat(updated.getEmail()).isEqualTo("alice.new@coop.com");
         assertThat(updated.getType()).isEqualTo(AssociateType.COMPANY);
-        assertThat(updated.getPassword()).isEqualTo("secret123");
         verify(associateRepository).update(existing);
+        ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(saved.capture());
+        assertThat(saved.getValue().getEmail()).isEqualTo("alice.new@coop.com");
     }
 
     @Test
@@ -158,9 +178,10 @@ class AssociateServiceTest {
     @Test
     void update_shouldThrow_whenNewEmailAlreadyExists() {
         UUID id = UUID.randomUUID();
-        Associate existing = new Associate(id, "Alice", "alice@coop.com", "secret123", AssociateType.INDIVIDUAL);
+        UUID userId = UUID.randomUUID();
+        Associate existing = new Associate(id, userId, "Alice", "alice@coop.com", AssociateType.INDIVIDUAL);
         when(associateRepository.findById(id)).thenReturn(Optional.of(existing));
-        when(associateRepository.existsByEmail("taken@coop.com")).thenReturn(true);
+        when(userRepository.existsByEmail("taken@coop.com")).thenReturn(true);
 
         assertThatThrownBy(() -> associateService.update(id, "Alice", "taken@coop.com", AssociateType.INDIVIDUAL))
                 .isInstanceOf(ResourceConflictException.class)
@@ -172,12 +193,14 @@ class AssociateServiceTest {
     @Test
     void delete_shouldDeleteAssociate_whenFound() {
         UUID id = UUID.randomUUID();
-        Associate existing = new Associate(id, "Alice", "alice@coop.com", "secret123", AssociateType.INDIVIDUAL);
+        UUID userId = UUID.randomUUID();
+        Associate existing = new Associate(id, userId, "Alice", "alice@coop.com", AssociateType.INDIVIDUAL);
         when(associateRepository.findById(id)).thenReturn(Optional.of(existing));
 
         associateService.delete(id);
 
         verify(associateRepository).delete(existing);
+        verify(userRepository).deleteById(userId);
         assertThat(meterRegistry.counter("cooppay.associates.operations", "action", "deleted").count()).isEqualTo(1.0);
     }
 

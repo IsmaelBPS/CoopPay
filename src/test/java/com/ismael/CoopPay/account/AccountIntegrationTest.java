@@ -32,6 +32,7 @@ import com.ismael.CoopPay.account.infrastructure.persistence.AccountJPARepositor
 import com.ismael.CoopPay.associate.AssociateService;
 import com.ismael.CoopPay.associate.domain.AssociateType;
 import com.ismael.CoopPay.associate.infrastructure.persistence.AssociateJPARepository;
+import com.ismael.CoopPay.user.infrastructure.persistence.UserJPARepository;
 import com.ismael.CoopPay.ledger.infrastructure.persistence.LedgerEntryJPARepository;
 
 @SpringBootTest
@@ -54,6 +55,9 @@ class AccountIntegrationTest {
     private AccountJPARepository accountJpa;
     @Autowired
     private AssociateJPARepository associateJpa;
+
+    @Autowired
+    private UserJPARepository userJpa;
     @Autowired
     private LedgerEntryJPARepository ledgerJpa;
 
@@ -65,6 +69,7 @@ class AccountIntegrationTest {
         jdbcTemplate.execute("TRUNCATE TABLE ledger_entries, accounts");
         accountJpa.deleteAll();
         associateJpa.deleteAll();
+        userJpa.deleteAll();
     }
 
     private Account newAccount() {
@@ -96,7 +101,7 @@ class AccountIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.balance").value(60.25));
         mockMvc.perform(post(apiBase + "/accounts/{id}/withdraw", id).header(IDEMPOTENCY_HEADER, "wd-big-" + id)
                         .contentType(MediaType.APPLICATION_JSON).content(body("1000")))
-                .andExpect(status().isUnprocessableEntity());
+                .andExpect(status().isUnprocessableContent());
         mockMvc.perform(get(apiBase + "/accounts/{id}/balance", id))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.balance").value(60.25));
         mockMvc.perform(get(apiBase + "/ledger/accounts/{id}", id))
@@ -166,6 +171,35 @@ class AccountIntegrationTest {
     }
 
     @Test
+    void shouldNotTransferTwice_whenIdempotencyKeyRepeats() {
+        Account a = newAccount();
+        Account b = newAccount();
+        accountService.deposit(a.getId(), new BigDecimal("100.00"), "seed");
+        accountService.transfer(a.getId(), b.getId(), new BigDecimal("10.00"), "tr-1");
+        accountService.transfer(a.getId(), b.getId(), new BigDecimal("10.00"), "tr-1");
+
+        assertThat(accountService.findById(a.getId()).getBalance()).isEqualByComparingTo("90.00");
+        assertThat(accountService.findById(b.getId()).getBalance()).isEqualByComparingTo("10.00");
+        assertThat(ledgerJpa.count()).isEqualTo(3L);
+    }
+    
+
+    @Test
+    void shouldNotWithdrawTwice_whenIdempotencyKeyRepeats() throws Exception {
+        Account account = newAccount();
+        accountService.deposit(account.getId(), new BigDecimal("100.00"), "seed");
+
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(post(apiBase + "/accounts/{id}/withdraw", account.getId()).header(IDEMPOTENCY_HEADER, "wd-retry")
+                            .contentType(MediaType.APPLICATION_JSON).content(body("40.00")))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.balance").value(60.00));
+        }
+
+        assertThat(accountService.findById(account.getId()).getBalance()).isEqualByComparingTo("60.00");
+        assertThat(ledgerJpa.count()).isEqualTo(2L);
+    }
+
+    @Test
     void shouldTransferBetweenAccountsWithTwoLedgerEntries() throws Exception {
         Account a = newAccount();
         Account b = newAccount();
@@ -183,6 +217,27 @@ class AccountIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"targetAccountId\": \"" + a.getId() + "\", \"amount\": 1.00}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void shouldReject409_whenTransferRetryUsesDifferentTarget() throws Exception {
+        Account a = newAccount();
+        Account b = newAccount();
+        Account c = newAccount();
+        accountService.deposit(a.getId(), new BigDecimal("100.00"), "seed");
+
+        mockMvc.perform(post(apiBase + "/accounts/{id}/transfers", a.getId()).header(IDEMPOTENCY_HEADER, "tr-dest")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetAccountId\": \"" + b.getId() + "\", \"amount\": 30.00}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post(apiBase + "/accounts/{id}/transfers", a.getId()).header(IDEMPOTENCY_HEADER, "tr-dest")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetAccountId\": \"" + c.getId() + "\", \"amount\": 30.00}"))
+                .andExpect(status().isConflict());
+
+        assertThat(accountService.findById(a.getId()).getBalance()).isEqualByComparingTo("70.00");
+        assertThat(accountService.findById(c.getId()).getBalance()).isEqualByComparingTo("0.00");
     }
 
     @Test
@@ -217,6 +272,38 @@ class AccountIntegrationTest {
     }
 
     @Test
+    void concurrentRequestsWithSameKey_shouldDebitOnce() throws Exception {
+        Account account = newAccount();
+        accountService.deposit(account.getId(), new BigDecimal("100.00"), "seed");
+
+        int threads = 20;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<Boolean>> results = new ArrayList<>();
+        for (int i = 0; i < threads; i++) {
+            results.add(pool.submit(() -> {
+                start.await();
+                try {
+                    accountService.withdraw(account.getId(), new BigDecimal("10.00"), "wd-race");
+                    return true;
+                } catch (RuntimeException e) {
+                    return false;
+                }
+            }));
+        }
+        start.countDown();
+        int ok = 0;
+        for (Future<Boolean> f : results) {
+            if (f.get(30, TimeUnit.SECONDS)) ok++;
+        }
+        pool.shutdownNow();
+
+        assertThat(ok).isEqualTo(threads);
+        assertThat(accountService.findById(account.getId()).getBalance()).isEqualByComparingTo("90.00");
+        assertThat(ledgerJpa.count()).isEqualTo(2L);
+    }
+
+    @Test
     void crossedConcurrentTransfers_shouldNotDeadlockAndPreserveTotal() throws Exception {
         Account a = newAccount();
         Account b = newAccount();
@@ -245,4 +332,6 @@ class AccountIntegrationTest {
         BigDecimal total = accountService.findById(a.getId()).getBalance().add(accountService.findById(b.getId()).getBalance());
         assertThat(total).isEqualByComparingTo("1000.00");
     }
+
+    
 }

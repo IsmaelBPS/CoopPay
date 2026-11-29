@@ -37,7 +37,8 @@ public class LedgerRepositoryAdapter implements LedgerRepository {
                 e.getBalanceAfter(),
                 e.getIdempotencyKey(),
                 e.getDescription(),
-                e.getCreatedAt() != null ? e.getCreatedAt() : Instant.now()
+                e.getCreatedAt() != null ? e.getCreatedAt() : Instant.now(),
+                e.getTargetAccountId()
         ) == 1;
     }
 

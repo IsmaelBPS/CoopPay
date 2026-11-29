@@ -4,6 +4,7 @@ import java.util.UUID;
 
 import com.ismael.CoopPay.associate.domain.Associate;
 import com.ismael.CoopPay.associate.domain.AssociateType;
+import com.ismael.CoopPay.user.infrastructure.persistence.UserEntity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -12,6 +13,8 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -33,27 +36,19 @@ public class AssociateEntity {
     @Column(nullable = false)
     private String name;
 
-    @Column(nullable = false, unique = true)
-    private String email;
-
-    @Column(nullable = false)
-    private String password;
+    @OneToOne(optional = false)
+    @JoinColumn(name = "user_id", nullable = false, unique = true)
+    private UserEntity user;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private AssociateType type;
 
-    public static AssociateEntity fromDomain(Associate associate) {
-        return new AssociateEntity(
-            associate.getId(),
-            associate.getName(),
-            associate.getEmail(),
-            associate.getPassword(),
-            associate.getType()
-        );
+    public static AssociateEntity fromDomain(Associate associate, UserEntity user) {
+        return new AssociateEntity(associate.getId(), associate.getName(), user, associate.getType());
     }
 
     public Associate toDomain() {
-        return new Associate(id, name, email, password, type);
+        return new Associate(id, user.getId(), name, user.getEmail(), type);
     }
 }

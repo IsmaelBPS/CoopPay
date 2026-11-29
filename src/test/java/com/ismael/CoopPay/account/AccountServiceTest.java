@@ -137,4 +137,5 @@ class AccountServiceTest {
         when(accountRepository.findById(id)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.findById(id)).isInstanceOf(ResourceNotFoundException.class);
     }
+
 }

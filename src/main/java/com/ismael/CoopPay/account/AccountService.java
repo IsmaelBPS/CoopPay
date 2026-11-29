@@ -92,7 +92,7 @@ public class AccountService {
         Account source = sourceFirst ? first : second;
         Account target = sourceFirst ? second : first;
 
-        if (ledgerService.findReplay(key, sourceId, LedgerEntryType.DEBIT, LedgerOperationType.TRANSFER, amount).isPresent()) {
+        if (ledgerService.findReplay(key, sourceId, LedgerEntryType.DEBIT, LedgerOperationType.TRANSFER, amount, targetId).isPresent()) {
             return source;
         }
         source.debit(amount);
@@ -101,9 +101,9 @@ public class AccountService {
         Account savedTarget = accountRepository.save(target);
         UUID transactionId = UUID.randomUUID();
         ledgerService.recordEntry(transactionId, sourceId, LedgerEntryType.DEBIT,
-                LedgerOperationType.TRANSFER, amount, savedSource.getBalance(), key, "Transferência enviada");
+                LedgerOperationType.TRANSFER, amount, savedSource.getBalance(), key, "Transferência enviada", targetId);
         ledgerService.recordEntry(transactionId, targetId, LedgerEntryType.CREDIT,
-                LedgerOperationType.TRANSFER, amount, savedTarget.getBalance(), key, "Transferência recebida");
+                LedgerOperationType.TRANSFER, amount, savedTarget.getBalance(), key, "Transferência recebida", sourceId);
         return savedSource;
     }
 

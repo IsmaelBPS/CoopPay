@@ -58,8 +58,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(InsufficientFundsException.class)
     public ResponseEntity<Object> handleInsufficientFunds(InsufficientFundsException ex, WebRequest request) {
         log.warn("Saldo insuficiente: path={}, message={}", extractPath(request), ex.getMessage());
-        ProblemDetail problem = problemDetail(HttpStatus.UNPROCESSABLE_ENTITY, "Saldo insuficiente", ex.getMessage());
-        return handleExceptionInternal(ex, problem, new HttpHeaders(), HttpStatus.UNPROCESSABLE_ENTITY, request);
+        ProblemDetail problem = problemDetail(HttpStatus.UNPROCESSABLE_CONTENT, "Saldo insuficiente", ex.getMessage());
+        return handleExceptionInternal(ex, problem, new HttpHeaders(), HttpStatus.UNPROCESSABLE_CONTENT, request);
     }
 
     @ExceptionHandler(AccountNotActiveException.class)

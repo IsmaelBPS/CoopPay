@@ -51,7 +51,7 @@ class AssociateControllerTest {
         UUID id = UUID.randomUUID();
         CreateAssociateRequest request = new CreateAssociateRequest("Alice", "alice@coop.com", "secret123", AssociateType.INDIVIDUAL);
         when(service.create("Alice", "alice@coop.com", "secret123", AssociateType.INDIVIDUAL))
-                .thenReturn(new Associate(id, "Alice", "alice@coop.com", "secret123", AssociateType.INDIVIDUAL));
+                .thenReturn(new Associate(id, UUID.randomUUID(), "Alice", "alice@coop.com", AssociateType.INDIVIDUAL));
 
         mockMvc.perform(post(apiBase + "/associates")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -105,7 +105,7 @@ class AssociateControllerTest {
     void getAssociate_shouldReturn200AndAssociateResponse() throws Exception {
         UUID id = UUID.randomUUID();
         when(service.findById(id))
-                .thenReturn(new Associate(id, "Alice", "alice@coop.com", "secret123", AssociateType.INDIVIDUAL));
+                .thenReturn(new Associate(id, UUID.randomUUID(), "Alice", "alice@coop.com", AssociateType.INDIVIDUAL));
 
         mockMvc.perform(get(apiBase + "/associates/{id}", id))
                 .andExpect(status().isOk())
@@ -150,7 +150,7 @@ class AssociateControllerTest {
         UUID id = UUID.randomUUID();
         UpdateAssociateRequest request = new UpdateAssociateRequest("Alice Silva", "alice.new@coop.com", AssociateType.COMPANY);
         when(service.update(id, "Alice Silva", "alice.new@coop.com", AssociateType.COMPANY))
-                .thenReturn(new Associate(id, "Alice Silva", "alice.new@coop.com", "secret123", AssociateType.COMPANY));
+                .thenReturn(new Associate(id, UUID.randomUUID(), "Alice Silva", "alice.new@coop.com", AssociateType.COMPANY));
 
         mockMvc.perform(put(apiBase + "/associates/{id}", id)
                         .contentType(MediaType.APPLICATION_JSON)

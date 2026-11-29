@@ -13,9 +13,8 @@
     --motion-fast: 120ms;
     --motion-base: 200ms;
     --motion-slow: 320ms;
-    --ease-out: cubic-bezier(0.2, 0, 0, 1);
-    --ease-in: cubic-bezier(0.4, 0, 1, 1);
-    --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 
     /* Cores da marca (Sicredi) */
     --color-brand-primary: #33820d;
@@ -67,10 +66,16 @@
     box-sizing: border-box;
   }
 
+  html {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+
   html,
   body {
     margin: 0;
     padding: 0;
+    overscroll-behavior: none;
     font-family: var(--font-sans);
     color: var(--color-ink-body);
     background-color: var(--color-surface-page);
@@ -78,6 +83,12 @@
       background-color var(--motion-base) var(--ease-in-out),
       color var(--motion-base) var(--ease-in-out);
     -webkit-font-smoothing: antialiased;
+  }
+
+  button,
+  a,
+  [role='button'] {
+    touch-action: manipulation;
   }
 
   h1,
@@ -94,12 +105,14 @@
   a {
     color: var(--color-brand-primary);
     text-decoration: none;
-    transition: color var(--motion-base) var(--ease-in-out);
+    transition: color var(--motion-fast) ease;
   }
 
-  a:hover {
-    color: var(--color-brand-hover);
-    text-underline-position: under;
+  @media (hover: hover) and (pointer: fine) {
+    a:hover {
+      color: var(--color-brand-hover);
+      text-underline-position: under;
+    }
   }
 
   /* Scrollbar customizada Sicredi */
@@ -156,7 +169,7 @@
     color: #ffffff;
     display: flex;
     flex-direction: column;
-    padding: 24px 16px;
+    padding: max(24px, env(safe-area-inset-top, 0px)) 16px max(24px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
     gap: 24px;
   }
 
@@ -214,13 +227,21 @@
     color: rgba(255, 255, 255, 0.88);
     font-weight: 600;
     font-size: 0.9375rem;
-    transition: background-color var(--motion-base) var(--ease-in-out), color var(--motion-base) var(--ease-in-out);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    transition:
+      background-color var(--motion-fast) ease,
+      color var(--motion-fast) ease,
+      transform 160ms var(--ease-out);
   }
 
-  .coop-nav-link:hover {
-    background-color: rgba(255, 255, 255, 0.1);
-    color: #ffffff;
-    text-decoration: none;
+  @media (hover: hover) and (pointer: fine) {
+    .coop-nav-link:hover {
+      background-color: rgba(255, 255, 255, 0.1);
+      color: #ffffff;
+      text-decoration: none;
+    }
   }
 
   .coop-nav-link.is-active {
@@ -241,16 +262,6 @@
     border-radius: var(--radius-pill);
     background-color: rgba(255, 255, 255, 0.16);
     color: #ffffff;
-  }
-
-  .coop-sidebar-footer {
-    margin-top: auto;
-    padding: 12px;
-    border-radius: var(--radius-md);
-    background-color: rgba(255, 255, 255, 0.08);
-    font-size: 0.8125rem;
-    color: rgba(255, 255, 255, 0.85);
-    line-height: 1.4;
   }
 
   .coop-main-column {
@@ -357,7 +368,14 @@
     padding: 8px 20px;
     border: 1px solid transparent;
     cursor: pointer;
-    transition: background-color var(--motion-base) var(--ease-in-out), color var(--motion-base) var(--ease-in-out), border-color var(--motion-base) var(--ease-in-out);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    transition:
+      background-color var(--motion-fast) ease,
+      color var(--motion-fast) ease,
+      border-color var(--motion-fast) ease,
+      transform 160ms var(--ease-out);
   }
 
   .coop-btn:disabled {
@@ -370,7 +388,7 @@
     color: #ffffff;
   }
 
-  .coop-btn-primary:hover:not(:disabled) {
+  .coop-btn-primary:active:not(:disabled) {
     background-color: var(--color-brand-hover);
   }
 
@@ -380,7 +398,7 @@
     border-color: var(--color-brand-primary);
   }
 
-  .coop-btn-secondary:hover:not(:disabled) {
+  .coop-btn-secondary:active:not(:disabled) {
     background-color: var(--color-brand-tint);
   }
 
@@ -389,8 +407,32 @@
     color: #ffffff;
   }
 
-  .coop-btn-danger:hover:not(:disabled) {
+  .coop-btn-danger:active:not(:disabled) {
     background-color: #b52b38;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .coop-btn-primary:hover:not(:disabled) {
+      background-color: var(--color-brand-hover);
+    }
+
+    .coop-btn-secondary:hover:not(:disabled) {
+      background-color: var(--color-brand-tint);
+    }
+
+    .coop-btn-danger:hover:not(:disabled) {
+      background-color: #b52b38;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .coop-btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .coop-nav-link:active {
+      transform: scale(0.98);
+    }
   }
 
   /* Accessible Forms */
@@ -429,7 +471,16 @@
     border: 1px solid var(--color-border);
     border-radius: var(--radius-sm);
     padding: 9px 12px;
-    transition: border-color var(--motion-base) var(--ease-in-out), background-color var(--motion-base) var(--ease-in-out);
+    transition:
+      border-color var(--motion-fast) ease,
+      background-color var(--motion-fast) ease;
+  }
+
+  @media (pointer: coarse) {
+    .coop-input,
+    .coop-select {
+      font-size: 1rem;
+    }
   }
 
   .coop-input:focus-visible,
@@ -508,8 +559,14 @@
     pointer-events: none;
     transition-property: opacity, transform, display, overlay;
     transition-duration: var(--motion-base);
-    transition-timing-function: var(--ease-in);
+    transition-timing-function: var(--ease-out);
     transition-behavior: allow-discrete;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    dialog.coop-dialog {
+      transform: translateY(8px) scale(0.96);
+    }
   }
 
   dialog.coop-dialog:modal {
@@ -527,10 +584,10 @@
     }
 
     @media (prefers-reduced-motion: no-preference) {
-      transform: translateY(0);
+      transform: translateY(0) scale(1);
 
       @starting-style {
-        transform: translateY(8px);
+        transform: translateY(8px) scale(0.96);
       }
     }
   }
@@ -541,7 +598,7 @@
     background-color: rgba(12, 14, 12, 0);
     transition-property: background-color, display, overlay;
     transition-duration: var(--motion-base);
-    transition-timing-function: var(--ease-in);
+    transition-timing-function: var(--ease-out);
     transition-behavior: allow-discrete;
   }
 
@@ -586,8 +643,9 @@
   /* Responsive Data Table (modern-web-guidance) */
   .table-wrapper {
     overflow: auto;
+    overscroll-behavior: contain;
     max-inline-size: 100%;
-    max-block-size: min(520px, 75vh);
+    max-block-size: min(520px, 75dvh);
     container-type: inline-size;
     border: 1px solid var(--color-border-subtle);
     border-radius: var(--radius-md);
@@ -638,7 +696,6 @@
     padding: 12px 14px;
     border-bottom: 1px solid var(--color-border-subtle);
     vertical-align: middle;
-    transition: background-color var(--motion-base) var(--ease-in-out);
   }
 
   .coop-table tbody th {
@@ -650,9 +707,11 @@
     white-space: nowrap;
   }
 
-  .coop-table tbody tr:hover td,
-  .coop-table tbody tr:hover th {
-    background-color: var(--color-brand-tint);
+  @media (hover: hover) and (pointer: fine) {
+    .coop-table tbody tr:hover td,
+    .coop-table tbody tr:hover th {
+      background-color: var(--color-brand-tint);
+    }
   }
 
   @container (width < 600px) {
@@ -736,7 +795,7 @@
     }
 
     .coop-sidebar {
-      padding: 16px;
+      padding: calc(16px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px));
       gap: 14px;
     }
 
@@ -745,17 +804,13 @@
       flex-wrap: wrap;
     }
 
-    .coop-sidebar-footer {
-      display: none;
-    }
-
     .coop-grid-2,
     .coop-grid-3 {
       grid-template-columns: 1fr;
     }
 
     .coop-content {
-      padding: 16px;
+      padding: 16px max(16px, env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
     }
   }
 

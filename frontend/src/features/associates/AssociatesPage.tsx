@@ -336,7 +336,7 @@ export function AssociatesPage() {
                 Tipo de associado
               </label>
               <span id="create-type-hint" className="coop-hint">
-                Selecione Pessoa Física (INDIVIDUAL) ou Jurídica (COMPANY)
+                Selecione Pessoa Física ou Jurídica
               </span>
               <select
                 id="create-type"
@@ -348,8 +348,8 @@ export function AssociatesPage() {
                 value={createType}
                 onChange={(e) => setCreateType(e.target.value as AssociateType)}
               >
-                <option value="INDIVIDUAL">Pessoa Física (INDIVIDUAL)</option>
-                <option value="COMPANY">Pessoa Jurídica (COMPANY)</option>
+                <option value="INDIVIDUAL">Pessoa Física</option>
+                <option value="COMPANY">Pessoa Jurídica</option>
               </select>
               <div id="create-type-error" className="error-msg">
                 <span role="img" aria-label="Erro">
@@ -441,9 +441,11 @@ export function AssociatesPage() {
                           padding: '10px 12px',
                           borderRadius: 'var(--radius-sm)',
                           border: `1px solid ${isSelected ? 'var(--color-brand-primary)' : 'var(--color-border-subtle)'}`,
-                          backgroundColor: isSelected ? 'var(--color-brand-tint)' : '#ffffff',
+                          backgroundColor: isSelected
+                            ? 'var(--color-brand-tint)'
+                            : 'var(--color-surface-card)',
                           transition:
-                            'border-color var(--motion-base) var(--ease-in-out), background-color var(--motion-base) var(--ease-in-out)',
+                            'border-color var(--motion-fast) ease, background-color var(--motion-fast) ease',
                           cursor: 'pointer',
                           display: 'flex',
                           justifyContent: 'space-between',
@@ -562,8 +564,8 @@ export function AssociatesPage() {
                     value={editType}
                     onChange={(e) => setEditType(e.target.value as AssociateType)}
                   >
-                    <option value="INDIVIDUAL">Pessoa Física (INDIVIDUAL)</option>
-                    <option value="COMPANY">Pessoa Jurídica (COMPANY)</option>
+                    <option value="INDIVIDUAL">Pessoa Física</option>
+                    <option value="COMPANY">Pessoa Jurídica</option>
                   </select>
                   <div id="edit-type-error" className="error-msg">
                     <span role="img" aria-label="Erro">

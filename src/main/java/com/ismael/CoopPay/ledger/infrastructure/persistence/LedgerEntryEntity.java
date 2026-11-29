@@ -72,6 +72,9 @@ public class LedgerEntryEntity {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    @Column (name="target_account_id", updatable = false)
+    private UUID targetAccountId;
+
     @PrePersist
     void onCreate() {
         if (this.createdAt == null) {
@@ -90,7 +93,8 @@ public class LedgerEntryEntity {
             entry.getBalanceAfter(),
             entry.getIdempotencyKey(),
             entry.getDescription(),
-            entry.getCreatedAt()
+            entry.getCreatedAt(),
+            entry.getTargetAccountId()
         );
     }
 
@@ -105,7 +109,8 @@ public class LedgerEntryEntity {
             balanceAfter,
             idempotencyKey,
             description,
-            createdAt
+            createdAt,
+            targetAccountId
         );
     }
 }

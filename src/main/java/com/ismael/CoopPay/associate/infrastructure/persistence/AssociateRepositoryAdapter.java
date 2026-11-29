@@ -7,6 +7,7 @@ import org.springframework.stereotype.Repository;
 
 import com.ismael.CoopPay.associate.domain.Associate;
 import com.ismael.CoopPay.associate.domain.AssociateRepository;
+import com.ismael.CoopPay.user.infrastructure.persistence.UserJPARepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -15,21 +16,12 @@ import lombok.RequiredArgsConstructor;
 public class AssociateRepositoryAdapter implements AssociateRepository {
 
     private final AssociateJPARepository jpaRepository;
+    private final UserJPARepository userJpaRepository;
 
     @Override
     public Associate save(Associate associate) {
-        AssociateEntity saved = jpaRepository.save(AssociateEntity.fromDomain(associate));
+        AssociateEntity saved = jpaRepository.save(AssociateEntity.fromDomain(associate, userJpaRepository.getReferenceById(associate.getUserId())));
         return saved.toDomain();
-    }
-
-    @Override
-    public boolean existsByEmail(String email) {
-        return jpaRepository.existsByEmail(email);
-    }
-
-    @Override
-    public Optional<Associate> findByEmail(String email) {
-        return jpaRepository.findByEmail(email).map(AssociateEntity::toDomain);
     }
 
     @Override

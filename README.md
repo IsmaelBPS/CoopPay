@@ -102,13 +102,13 @@ Documentação interativa da API:
 ### Associados (`/api/v1/associates`)
 | Método | Rota | Descrição |
 | :--- | :--- | :--- |
-| `POST` | `/api/v1/associates` | Cadastra um novo associado |
+| `POST` | `/api/v1/associates` | Cadastra um novo associado (`409` se o e-mail já existir) |
 | `GET` | `/api/v1/associates/{id}` | Busca associado por UUID |
 | `PUT` | `/api/v1/associates/{id}` | Atualiza dados do associado |
 | `DELETE` | `/api/v1/associates/{id}` | Remove associado |
 
 Exemplo de cadastro (`POST /api/v1/associates`):
-```bash
+```sh
 curl -X POST http://localhost:3499/api/v1/associates \
   -H "Content-Type: application/json" \
   -d '{
@@ -119,6 +119,54 @@ curl -X POST http://localhost:3499/api/v1/associates \
   }'
 ```
 *(Valores válidos para `type`: `INDIVIDUAL` ou `COMPANY`.)*
+
+### Contas (`/api/v1/accounts`)
+| Método | Rota | Descrição |
+| :--- | :--- | :--- |
+| `POST` | `/api/v1/accounts` | Abre conta para um associado (`409` se já possuir conta) |
+| `GET` | `/api/v1/accounts/{id}` | Busca conta por UUID |
+| `GET` | `/api/v1/accounts/{id}/balance` | Consulta o saldo da conta |
+| `POST` | `/api/v1/accounts/{id}/deposit` | Depósito (exige `Idempotency-Key`) |
+| `POST` | `/api/v1/accounts/{id}/withdraw` | Saque (exige `Idempotency-Key`) |
+| `POST` | `/api/v1/accounts/{id}/transfers` | Transferência para outra conta (exige `Idempotency-Key`) |
+
+As operações de depósito, saque e transferência exigem o header `Idempotency-Key` (máx. 100 caracteres; `400` quando ausente). Valores monetários aceitam no máximo 2 casas decimais e devem ser maiores que zero.
+
+Exemplos:
+```sh
+# Abrir conta
+curl -X POST http://localhost:3499/api/v1/accounts \
+  -H "Content-Type: application/json" \
+  -d '{"associateId": "<uuid-do-associado>"}'
+
+# Depósito
+curl -X POST http://localhost:3499/api/v1/accounts/<account-id>/deposit \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: dep-0001" \
+  -d '{"amount": 150.50}'
+
+# Transferência
+curl -X POST http://localhost:3499/api/v1/accounts/<account-id>/transfers \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: trf-0001" \
+  -d '{"targetAccountId": "<uuid-da-conta-destino>", "amount": 50.00}'
+```
+
+### Ledger (`/api/v1/ledger`)
+Livro-razão imutável, somente leitura.
+
+| Método | Rota | Descrição |
+| :--- | :--- | :--- |
+| `GET` | `/api/v1/ledger/{id}` | Busca um lançamento por UUID |
+| `GET` | `/api/v1/ledger/accounts/{accountId}` | Extrato (lançamentos) de uma conta |
+| `GET` | `/api/v1/ledger/transactions/{transactionId}` | Lançamentos de uma transação (ex.: débito e crédito de uma transferência) |
+
+### Operacional
+| Rota | Descrição |
+| :--- | :--- |
+| `/actuator/health`, `/actuator/info`, `/actuator/metrics`, `/actuator/prometheus` | Health check e métricas |
+
+> Ainda não há autenticação: as rotas estão abertas (ver Roadmap).
 
 ---
 
@@ -191,3 +239,4 @@ A pipeline de CI (`.github/workflows/ci.yml`) roda a cada push na `main` e em pu
 - [x] Mitigação de race conditions na idempotência (tratamento de violação de chave única para requisições concorrentes com mesma `idempotencyKey`)
 - [x] Tratamento global de erros na API REST (`@RestControllerAdvice` / `ProblemDetail` para padronizar respostas 4xx/5xx e mapear exceções de domínio e validação)
 - [ ] Integração com serviços AWS em ambiente local usando Floci no Docker Compose (ex.: S3 para comprovantes, SQS/SNS e SES)
+- [ ] Criar um domínio de repositório global e em seguida extender para os domínios de cada serviço.

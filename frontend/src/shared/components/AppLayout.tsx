@@ -60,12 +60,6 @@ export function AppLayout() {
             </NavLink>
           ))}
         </nav>
-
-        <div className="coop-sidebar-footer">
-          <strong>Backend Spring Boot</strong>
-          <br />
-          Proxy ativo em <code>/api/v1</code> → <code>localhost:3499</code>
-        </div>
       </aside>
 
       <div className="coop-main-column">

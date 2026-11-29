@@ -29,6 +29,9 @@ import com.ismael.CoopPay.associate.api.CreateAssociateRequest;
 import com.ismael.CoopPay.associate.api.UpdateAssociateRequest;
 import com.ismael.CoopPay.associate.domain.AssociateType;
 import com.ismael.CoopPay.associate.infrastructure.persistence.AssociateEntity;
+import com.ismael.CoopPay.user.domain.UserRole;
+import com.ismael.CoopPay.user.infrastructure.persistence.UserEntity;
+import com.ismael.CoopPay.user.infrastructure.persistence.UserJPARepository;
 import com.ismael.CoopPay.associate.infrastructure.persistence.AssociateJPARepository;
 
 import tools.jackson.databind.ObjectMapper;
@@ -51,6 +54,9 @@ class AssociateIntegrationTest {
     private AssociateJPARepository associateJPARepository;
 
     @Autowired
+    private UserJPARepository userJPARepository;
+
+    @Autowired
     private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
     @Value("${app.routes.api-base}")
@@ -60,6 +66,7 @@ class AssociateIntegrationTest {
     void setUp() {
         jdbcTemplate.execute("TRUNCATE TABLE ledger_entries, accounts");
         associateJPARepository.deleteAll();
+        userJPARepository.deleteAll();
     }
 
     private AssociateResponse createAssociateViaApi(String name, String email, String password, AssociateType type) throws Exception {
@@ -83,9 +90,11 @@ class AssociateIntegrationTest {
 
         AssociateEntity persisted = associateJPARepository.findById(created.id()).orElseThrow();
         assertThat(persisted.getName()).isEqualTo("Alice");
-        assertThat(persisted.getEmail()).isEqualTo("alice@coop.com");
-        assertThat(persisted.getPassword()).startsWith("$argon2id$").isNotEqualTo("secret123");
-        assertThat(passwordEncoder.matches("secret123", persisted.getPassword())).isTrue();
+        UserEntity user = persisted.getUser();
+        assertThat(user.getEmail()).isEqualTo("alice@coop.com");
+        assertThat(user.getRole()).isEqualTo(UserRole.ASSOCIATE);
+        assertThat(user.getPasswordHash()).startsWith("$argon2id$").isNotEqualTo("secret123");
+        assertThat(passwordEncoder.matches("secret123", user.getPasswordHash())).isTrue();
         assertThat(persisted.getType()).isEqualTo(AssociateType.INDIVIDUAL);
     }
 
@@ -105,7 +114,7 @@ class AssociateIntegrationTest {
     @Test
     void shouldUpdateAssociateAndPreservePassword() throws Exception {
         AssociateResponse created = createAssociateViaApi("Alice", "alice@coop.com", "secret123", AssociateType.INDIVIDUAL);
-        String originalHash = associateJPARepository.findById(created.id()).orElseThrow().getPassword();
+        String originalHash = associateJPARepository.findById(created.id()).orElseThrow().getUser().getPasswordHash();
         UpdateAssociateRequest updateRequest = new UpdateAssociateRequest("Alice Corp", "corp@coop.com", AssociateType.COMPANY);
 
         mockMvc.perform(put(apiBase + "/associates/{id}", created.id())
@@ -119,9 +128,9 @@ class AssociateIntegrationTest {
 
         AssociateEntity updated = associateJPARepository.findById(created.id()).orElseThrow();
         assertThat(updated.getName()).isEqualTo("Alice Corp");
-        assertThat(updated.getEmail()).isEqualTo("corp@coop.com");
+        assertThat(updated.getUser().getEmail()).isEqualTo("corp@coop.com");
         assertThat(updated.getType()).isEqualTo(AssociateType.COMPANY);
-        assertThat(updated.getPassword()).isEqualTo(originalHash);
+        assertThat(updated.getUser().getPasswordHash()).isEqualTo(originalHash);
     }
 
     @Test

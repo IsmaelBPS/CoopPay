@@ -11,9 +11,5 @@ public interface AssociateRepository {
 
     Associate update(Associate associate);
 
-    boolean existsByEmail(String email);
-
-    Optional<Associate> findByEmail(String email);
-
     Optional<Associate> findById(UUID id);
 }

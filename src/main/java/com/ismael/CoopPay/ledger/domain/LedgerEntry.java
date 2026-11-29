@@ -20,4 +20,13 @@ public class LedgerEntry {
     private final String idempotencyKey;
     private final String description;
     private final Instant createdAt;
+    private final UUID targetAccountId;
+
+    /** Lançamento sem conta de destino (depósito e saque). */
+    public LedgerEntry(UUID id, UUID transactionId, UUID accountId, LedgerEntryType entryType,
+                       LedgerOperationType operationType, BigDecimal amount, BigDecimal balanceAfter,
+                       String idempotencyKey, String description, Instant createdAt) {
+        this(id, transactionId, accountId, entryType, operationType, amount, balanceAfter,
+                idempotencyKey, description, createdAt, null);
+    }
 }

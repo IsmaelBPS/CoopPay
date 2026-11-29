@@ -444,4 +444,82 @@ class LedgerServiceTest {
 
         assertThat(result).isEmpty();
     }
+
+    @Test
+    void findReplay_shouldThrowConflict_whenSameKeyComesWithDifferentTarget() {
+        // Retry de K→B reenviado como K→C não pode virar replay silencioso.
+        UUID accountId = UUID.randomUUID();
+        LedgerEntry original = new LedgerEntry(
+                UUID.randomUUID(), UUID.randomUUID(), accountId,
+                LedgerEntryType.DEBIT, LedgerOperationType.TRANSFER,
+                new BigDecimal("30.00"), new BigDecimal("70.00"),
+                "tr-1", "Transferência enviada", Instant.now(), UUID.randomUUID()
+        );
+        when(ledgerRepository.findByIdempotencyKeyAndAccountIdAndEntryType("tr-1", accountId, LedgerEntryType.DEBIT))
+                .thenReturn(Optional.of(original));
+
+        assertThatThrownBy(() -> ledgerService.findReplay("tr-1", accountId, LedgerEntryType.DEBIT,
+                LedgerOperationType.TRANSFER, new BigDecimal("30.00"), UUID.randomUUID()))
+                .isInstanceOf(ResourceConflictException.class);
+    }
+
+    @Test
+    void findReplay_shouldReturnEntry_whenSameKeyComesWithSameTarget() {
+        UUID accountId = UUID.randomUUID();
+        UUID targetId = UUID.randomUUID();
+        LedgerEntry original = new LedgerEntry(
+                UUID.randomUUID(), UUID.randomUUID(), accountId,
+                LedgerEntryType.DEBIT, LedgerOperationType.TRANSFER,
+                new BigDecimal("30.00"), new BigDecimal("70.00"),
+                "tr-2", "Transferência enviada", Instant.now(), targetId
+        );
+        when(ledgerRepository.findByIdempotencyKeyAndAccountIdAndEntryType("tr-2", accountId, LedgerEntryType.DEBIT))
+                .thenReturn(Optional.of(original));
+
+        Optional<LedgerEntry> result = ledgerService.findReplay("tr-2", accountId, LedgerEntryType.DEBIT,
+                LedgerOperationType.TRANSFER, new BigDecimal("30.00"), targetId);
+
+        assertThat(result).contains(original);
+    }
+
+    @Test
+    void findReplay_shouldThrowConflict_whenTransferIsCheckedWithoutTarget() {
+        // Transferência consultada pelo overload sem destino diverge do lançamento gravado, não é replay.
+        UUID accountId = UUID.randomUUID();
+        LedgerEntry original = new LedgerEntry(
+                UUID.randomUUID(), UUID.randomUUID(), accountId,
+                LedgerEntryType.DEBIT, LedgerOperationType.TRANSFER,
+                new BigDecimal("30.00"), new BigDecimal("70.00"),
+                "tr-3", "Transferência enviada", Instant.now(), UUID.randomUUID()
+        );
+        when(ledgerRepository.findByIdempotencyKeyAndAccountIdAndEntryType("tr-3", accountId, LedgerEntryType.DEBIT))
+                .thenReturn(Optional.of(original));
+
+        assertThatThrownBy(() -> ledgerService.findReplay("tr-3", accountId, LedgerEntryType.DEBIT,
+                LedgerOperationType.TRANSFER, new BigDecimal("30.00")))
+                .isInstanceOf(ResourceConflictException.class);
+    }
+
+    @Test
+    void recordEntry_shouldThrow_whenTransferHasNoTarget() {
+        // Caminho de risco: transferência chamando o overload de 8 parâmetros grava destino null.
+        assertThatThrownBy(() -> ledgerService.recordEntry(
+                UUID.randomUUID(), UUID.randomUUID(),
+                LedgerEntryType.DEBIT, LedgerOperationType.TRANSFER,
+                new BigDecimal("30.00"), new BigDecimal("70.00"),
+                "tr-null", "Transferência enviada"
+        )).isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(ledgerRepository);
+    }
+
+    @Test
+    void recordEntry_shouldThrow_whenDepositHasTarget() {
+        assertThatThrownBy(() -> ledgerService.recordEntry(
+                UUID.randomUUID(), UUID.randomUUID(),
+                LedgerEntryType.CREDIT, LedgerOperationType.DEPOSIT,
+                new BigDecimal("10.00"), new BigDecimal("10.00"),
+                "dep-target", "Depósito", UUID.randomUUID()
+        )).isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(ledgerRepository);
+    }
 }
