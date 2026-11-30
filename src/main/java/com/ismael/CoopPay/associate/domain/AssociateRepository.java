@@ -12,4 +12,6 @@ public interface AssociateRepository {
     Associate update(Associate associate);
 
     Optional<Associate> findById(UUID id);
+
+    Optional<Associate> findByUserId(UUID userId);
 }

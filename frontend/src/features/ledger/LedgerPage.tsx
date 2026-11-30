@@ -9,6 +9,7 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
 import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
+import { useIsAdmin } from '../auth/authStore';
 import { formatCurrencyBRL, formatDateTimeBR } from '../../shared/utils/format';
 import { getLedgerByAccount, getLedgerByTransaction } from './api';
 
@@ -20,6 +21,8 @@ const MODE_OPTIONS = [
 ];
 
 export function LedgerPage() {
+  const isAdmin = useIsAdmin();
+  // Consulta por transação é só de ADMIN; associado vê apenas o extrato da própria conta (mode fica 'account').
   const [mode, setMode] = useState<SearchMode>('account');
   const [input, setInput] = useState('');
   const [search, setSearch] = useState<{ mode: SearchMode; id: string } | null>(null);
@@ -43,12 +46,14 @@ export function LedgerPage() {
       <Card padding={4}>
         <form noValidate onSubmit={handleSubmit}>
           <VStack gap={4}>
-            <Selector
-              label="Tipo de consulta"
-              options={MODE_OPTIONS}
-              value={mode}
-              onChange={(value) => setMode(value as SearchMode)}
-            />
+            {isAdmin && (
+              <Selector
+                label="Tipo de consulta"
+                options={MODE_OPTIONS}
+                value={mode}
+                onChange={(value) => setMode(value as SearchMode)}
+              />
+            )}
             <TextInput
               label="UUID"
               description={`GET /ledger/${mode === 'account' ? 'accounts' : 'transactions'}/{id}`}

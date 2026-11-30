@@ -1,12 +1,13 @@
 import { Theme } from '@astryxdesign/core/theme';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { cooppayTheme } from './design/cooppayTheme';
 import { AccountsPage } from './features/accounts/AccountsPage';
 import { AssociatesPage } from './features/associates/AssociatesPage';
 import { LoginPage } from './features/auth/LoginPage';
 import { RequireAuth } from './features/auth/RequireAuth';
+import { HomeRedirect, RequireAdmin } from './features/auth/RoleRoutes';
 import { LedgerPage } from './features/ledger/LedgerPage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { usePreferencesStore } from './features/settings/preferencesStore';
@@ -35,12 +36,14 @@ export function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route element={<RequireAuth />}>
               <Route element={<AppLayout />}>
-                <Route path="/" element={<Navigate to="/associates" replace />} />
-                <Route path="/associates" element={<AssociatesPage />} />
+                <Route path="/" element={<HomeRedirect />} />
+                <Route element={<RequireAdmin />}>
+                  <Route path="/associates" element={<AssociatesPage />} />
+                </Route>
                 <Route path="/accounts" element={<AccountsPage />} />
                 <Route path="/ledger" element={<LedgerPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
-                <Route path="*" element={<Navigate to="/associates" replace />} />
+                <Route path="*" element={<HomeRedirect />} />
               </Route>
             </Route>
           </Routes>

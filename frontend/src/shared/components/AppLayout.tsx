@@ -1,10 +1,11 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { useIsAdmin } from '../../features/auth/authStore';
 import { UserMenu } from '../../features/auth/UserMenu';
 
 const NAV_ITEMS = [
-  { to: '/associates', label: 'Associados', tag: 'API ativa' },
-  { to: '/accounts', label: 'Contas & Saldo', tag: 'Preview' },
-  { to: '/ledger', label: 'Extrato / Ledger', tag: 'Preview' },
+  { to: '/associates', label: 'Associados', tag: 'API ativa', adminOnly: true },
+  { to: '/accounts', label: 'Contas & Saldo', tag: 'Preview', adminOnly: false },
+  { to: '/ledger', label: 'Extrato / Ledger', tag: 'Preview', adminOnly: false },
 ] as const;
 
 const ROUTE_META: Record<string, { title: string; subtitle: string }> = {
@@ -28,7 +29,9 @@ const ROUTE_META: Record<string, { title: string; subtitle: string }> = {
 
 export function AppLayout() {
   const { pathname } = useLocation();
-  const meta = ROUTE_META[pathname] ?? ROUTE_META['/associates'];
+  const isAdmin = useIsAdmin();
+  const meta = ROUTE_META[pathname] ?? ROUTE_META['/accounts'];
+  const navItems = NAV_ITEMS.filter((item) => isAdmin || !item.adminOnly);
 
   return (
     <div className="coop-shell">
@@ -44,7 +47,7 @@ export function AppLayout() {
         </div>
 
         <nav className="coop-nav">
-          {NAV_ITEMS.map((item) => (
+          {navItems.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}

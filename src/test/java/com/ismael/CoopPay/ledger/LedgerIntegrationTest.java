@@ -32,6 +32,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.ismael.CoopPay.TestcontainersConfiguration;
@@ -44,6 +45,7 @@ import com.ismael.CoopPay.ledger.infrastructure.persistence.LedgerEntryJPAReposi
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
+@WithMockUser(roles = "ADMIN")
 class LedgerIntegrationTest {
 
     @Autowired

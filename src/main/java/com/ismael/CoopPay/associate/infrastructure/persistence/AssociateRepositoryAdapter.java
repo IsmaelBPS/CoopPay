@@ -30,6 +30,11 @@ public class AssociateRepositoryAdapter implements AssociateRepository {
     }
 
     @Override
+    public Optional<Associate> findByUserId(UUID userId) {
+        return jpaRepository.findByUserId(userId).map(AssociateEntity::toDomain);
+    }
+
+    @Override
     public boolean delete(Associate associate) {
         if (associate.getId() == null || !jpaRepository.existsById(associate.getId())) {
             return false;

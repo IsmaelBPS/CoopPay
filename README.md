@@ -166,7 +166,12 @@ Livro-razão imutável, somente leitura.
 | :--- | :--- |
 | `/actuator/health`, `/actuator/info`, `/actuator/metrics`, `/actuator/prometheus` | Health check e métricas |
 
-> Ainda não há autenticação: as rotas estão abertas (ver Roadmap).
+> Autenticação: `POST /api/v1/auth/login` (`{email, password}`) devolve um JWT RS256 de 15 min (claims `sub`, `role`, `iss`, `iat`, `exp` e `associateId` para associados). Envie `Authorization: Bearer <token>`. Actuator e Swagger seguem abertos; todo o resto exige token. Gere o par de chaves RSA conforme o `.env.example` (sem chaves, fora do perfil `prod`, é gerado um par efêmero).
+>
+> | Perfil | Pode |
+> | :--- | :--- |
+> | `ADMIN` | tudo: cadastrar/editar/remover associados, abrir contas, ver qualquer conta e extrato |
+> | `ASSOCIATE` | ver o próprio cadastro; ver, depositar, sacar e transferir (como origem) só na própria conta; extrato da própria conta |
 
 ---
 
@@ -213,8 +218,8 @@ A pipeline de CI (`.github/workflows/ci.yml`) roda a cada push na `main` e em pu
   - [ ] Implementação de producers e consumers (`KafkaTemplate` / `@KafkaListener`) com tratamento de falhas/DLQ e idempotência no consumo
   - [ ] Testes de integração com Kafka real via Testcontainers validando publicação, consumo e propagação de `traceId`
 - [ ] Autenticação, Autorização e Hardening:
-  - [ ] Inclusão do `spring-boot-starter-security` com autenticação (ex.: login + JWT) e proteção das rotas da API
-  - [ ] Validação de posse/autorização garantindo que o associado autenticado acesse/movimente apenas suas próprias contas e extratos
+  - [x] Inclusão do `spring-boot-starter-security` com autenticação (login + JWT RS256) e proteção das rotas da API
+  - [x] Validação de posse/autorização garantindo que o associado autenticado acesse/movimente apenas suas próprias contas e extratos
   - [ ] Configuração explícita de CORS / proxy reverso para o frontend em produção
   - [ ] Hardening de produção no `docker-compose.yml` (remover acesso anônimo de admin do Grafana e restringir exposições locais)
 - [ ] Conexão do Frontend com o Backend:

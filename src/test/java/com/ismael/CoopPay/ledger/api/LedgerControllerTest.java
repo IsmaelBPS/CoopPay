@@ -17,9 +17,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.ismael.CoopPay.account.domain.AccountRepository;
+import com.ismael.CoopPay.auth.AccessPolicy;
+import com.ismael.CoopPay.shared.config.SecurityConfig;
 import com.ismael.CoopPay.ledger.LedgerService;
 import com.ismael.CoopPay.ledger.domain.LedgerEntry;
 import com.ismael.CoopPay.ledger.domain.LedgerEntryType;
@@ -27,7 +33,15 @@ import com.ismael.CoopPay.ledger.domain.LedgerOperationType;
 import com.ismael.CoopPay.shared.exception.ResourceNotFoundException;
 
 @WebMvcTest(LedgerController.class)
+@Import({SecurityConfig.class, AccessPolicy.class})
+@WithMockUser(roles = "ADMIN")
 class LedgerControllerTest {
+
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
+
+    @MockitoBean
+    private AccountRepository accountRepository;
 
     @Autowired
     private MockMvc mockMvc;

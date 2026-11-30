@@ -14,6 +14,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -24,6 +25,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 import com.ismael.CoopPay.shared.exception.AccountNotActiveException;
 import com.ismael.CoopPay.shared.exception.InsufficientFundsException;
+import com.ismael.CoopPay.shared.exception.InvalidCredentialsException;
 import com.ismael.CoopPay.shared.exception.ResourceConflictException;
 import com.ismael.CoopPay.shared.exception.ResourceNotFoundException;
 
@@ -67,6 +69,21 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         log.warn("Conta inativa: path={}, message={}", extractPath(request), ex.getMessage());
         ProblemDetail problem = problemDetail(HttpStatus.CONFLICT, "Conta inativa", ex.getMessage());
         return handleExceptionInternal(ex, problem, new HttpHeaders(), HttpStatus.CONFLICT, request);
+    }
+
+    @ExceptionHandler(InvalidCredentialsException.class)
+    public ResponseEntity<Object> handleInvalidCredentials(InvalidCredentialsException ex, WebRequest request) {
+        ProblemDetail problem = problemDetail(HttpStatus.UNAUTHORIZED, "Não autenticado", ex.getMessage());
+        return handleExceptionInternal(ex, problem, new HttpHeaders(), HttpStatus.UNAUTHORIZED, request);
+    }
+
+    // @PreAuthorize lança AccessDeniedException dentro do controller; sem este handler cairia no Exception.class (500).
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<Object> handleAccessDenied(AccessDeniedException ex, WebRequest request) {
+        log.warn("Acesso negado: path={}", extractPath(request));
+        ProblemDetail problem = problemDetail(HttpStatus.FORBIDDEN, "Acesso negado",
+                "Sem permissão para acessar este recurso");
+        return handleExceptionInternal(ex, problem, new HttpHeaders(), HttpStatus.FORBIDDEN, request);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

@@ -3,6 +3,7 @@ package com.ismael.CoopPay.ledger.api;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -30,6 +31,7 @@ public class LedgerController {
         @ApiResponse(responseCode = "400", description = "UUID inválido"),
         @ApiResponse(responseCode = "404", description = "Lançamento não encontrado")
     })
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/{id}")
     public LedgerEntryResponse getById(@PathVariable UUID id) {
         return LedgerEntryResponse.from(service.findById(id));
@@ -40,6 +42,7 @@ public class LedgerController {
         @ApiResponse(responseCode = "200", description = "Extrato retornado"),
         @ApiResponse(responseCode = "400", description = "UUID inválido")
     })
+    @PreAuthorize("@accessPolicy.canAccessAccount(authentication, #accountId)")
     @GetMapping("/accounts/{accountId}")
     public List<LedgerEntryResponse> getByAccountId(@PathVariable UUID accountId) {
         return service.findByAccountId(accountId)
@@ -53,6 +56,7 @@ public class LedgerController {
         @ApiResponse(responseCode = "200", description = "Lançamentos retornados"),
         @ApiResponse(responseCode = "400", description = "UUID inválido")
     })
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/transactions/{transactionId}")
     public List<LedgerEntryResponse> getByTransactionId(@PathVariable UUID transactionId) {
         return service.findByTransactionId(transactionId)

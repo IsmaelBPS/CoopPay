@@ -9,11 +9,13 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { VStack } from '@astryxdesign/core/VStack';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useIsAdmin } from '../auth/authStore';
 import { formatCurrencyBRL } from '../../shared/utils/format';
 import { deposit, getAccount, openAccount, transfer, withdraw, type AccountResponse } from './api';
 
 export function AccountsPage() {
   const queryClient = useQueryClient();
+  const isAdmin = useIsAdmin();
   const [accountId, setAccountId] = useState('');
   const [lookupInput, setLookupInput] = useState('');
   const [associateId, setAssociateId] = useState('');
@@ -81,6 +83,7 @@ export function AccountsPage() {
       )}
 
       <Grid columns={{ minWidth: 400 }} gap={4}>
+        {isAdmin && (
         <Card padding={5}>
           <VStack gap={4}>
             <Heading level={3}>Abrir conta</Heading>
@@ -96,6 +99,7 @@ export function AccountsPage() {
             </HStack>
           </VStack>
         </Card>
+        )}
 
         <Card padding={5}>
           <VStack gap={4}>

@@ -3,6 +3,7 @@ package com.ismael.CoopPay.account.api;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -29,6 +30,7 @@ import lombok.RequiredArgsConstructor;
 public class AccountController {
 
     private static final String IDEMPOTENCY_HEADER = "Idempotency-Key";
+    private static final String OWNER_OR_ADMIN = "@accessPolicy.canAccessAccount(authentication, #id)";
 
     private final AccountService service;
 
@@ -39,6 +41,7 @@ public class AccountController {
         @ApiResponse(responseCode = "404", description = "Associado não encontrado"),
         @ApiResponse(responseCode = "409", description = "Associado já possui conta")
     })
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public AccountResponse open(@Valid @RequestBody OpenAccountRequest request) {
@@ -46,12 +49,14 @@ public class AccountController {
     }
 
     @Operation(summary = "Busca conta por ID")
+    @PreAuthorize(OWNER_OR_ADMIN)
     @GetMapping("/{id}")
     public AccountResponse getById(@PathVariable UUID id) {
         return AccountResponse.from(service.findById(id));
     }
 
     @Operation(summary = "Consulta saldo da conta")
+    @PreAuthorize(OWNER_OR_ADMIN)
     @GetMapping("/{id}/balance")
     public BalanceResponse getBalance(@PathVariable UUID id) {
         return BalanceResponse.from(service.findById(id));
@@ -65,6 +70,7 @@ public class AccountController {
         @ApiResponse(responseCode = "404", description = "Conta não encontrada"),
         @ApiResponse(responseCode = "409", description = "Conta inativa ou chave de idempotência em conflito")
     })
+    @PreAuthorize(OWNER_OR_ADMIN)
     @PostMapping("/{id}/deposit")
     public MovementResponse deposit(
             @PathVariable UUID id,
@@ -82,6 +88,7 @@ public class AccountController {
         @ApiResponse(responseCode = "409", description = "Conta inativa ou chave de idempotência em conflito"),
         @ApiResponse(responseCode = "422", description = "Saldo insuficiente")
     })
+    @PreAuthorize(OWNER_OR_ADMIN)
     @PostMapping("/{id}/withdraw")
     public MovementResponse withdraw(
             @PathVariable UUID id,
@@ -99,6 +106,7 @@ public class AccountController {
         @ApiResponse(responseCode = "409", description = "Conta inativa ou chave de idempotência em conflito"),
         @ApiResponse(responseCode = "422", description = "Saldo insuficiente")
     })
+    @PreAuthorize(OWNER_OR_ADMIN) // vale para a conta de origem; o destino pode ser de qualquer associado
     @PostMapping("/{id}/transfers")
     public MovementResponse transfer(
             @PathVariable UUID id,

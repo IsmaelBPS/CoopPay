@@ -123,3 +123,5 @@ export const useAuthStore = create<AuthState>()(
     },
   ),
 );
+
+export const useIsAdmin = () => useAuthStore((state) => state.user?.role === 'ADMIN');

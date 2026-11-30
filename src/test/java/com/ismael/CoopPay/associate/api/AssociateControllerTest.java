@@ -20,9 +20,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.ismael.CoopPay.account.domain.AccountRepository;
+import com.ismael.CoopPay.auth.AccessPolicy;
+import com.ismael.CoopPay.shared.config.SecurityConfig;
 import com.ismael.CoopPay.associate.AssociateService;
 import com.ismael.CoopPay.associate.domain.Associate;
 import com.ismael.CoopPay.associate.domain.AssociateType;
@@ -32,7 +38,15 @@ import com.ismael.CoopPay.shared.exception.ResourceNotFoundException;
 import tools.jackson.databind.ObjectMapper;
 
 @WebMvcTest(AssociateController.class)
+@Import({SecurityConfig.class, AccessPolicy.class})
+@WithMockUser(roles = "ADMIN")
 class AssociateControllerTest {
+
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
+
+    @MockitoBean
+    private AccountRepository accountRepository;
 
     @Autowired
     private MockMvc mockMvc;
@@ -237,5 +251,20 @@ class AssociateControllerTest {
                 .andExpect(jsonPath("$.status").value(404))
                 .andExpect(jsonPath("$.title").value("Recurso não encontrado"))
                 .andExpect(jsonPath("$.detail").value("Associado não encontrado: " + id));
+    }
+
+    @Test
+    @WithMockUser(roles = "ASSOCIATE")
+    void create_shouldReturn403ProblemJson_whenCallerIsNotAdmin() throws Exception {
+        CreateAssociateRequest request = new CreateAssociateRequest("Alice", "alice@coop.com", "secret123", AssociateType.INDIVIDUAL);
+
+        mockMvc.perform(post(apiBase + "/associates")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(403));
+
+        verifyNoInteractions(service);
     }
 }
