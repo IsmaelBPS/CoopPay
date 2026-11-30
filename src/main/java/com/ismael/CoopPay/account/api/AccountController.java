@@ -58,7 +58,7 @@ public class AccountController {
     }
 
     @Operation(summary = "Deposita valor na conta",
-            description = "Header obrigatório Idempotency-Key: repetir a chave não duplica o depósito.")
+            description = "Header obrigatório Idempotency-Key: repetir a chave não duplica o depósito e devolve o resultado original.")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Depósito realizado"),
         @ApiResponse(responseCode = "400", description = "Idempotency-Key ausente ou dados inválidos"),
@@ -66,15 +66,15 @@ public class AccountController {
         @ApiResponse(responseCode = "409", description = "Conta inativa ou chave de idempotência em conflito")
     })
     @PostMapping("/{id}/deposit")
-    public AccountResponse deposit(
+    public MovementResponse deposit(
             @PathVariable UUID id,
             @RequestHeader(IDEMPOTENCY_HEADER) @Size(max = 100) String idempotencyKey,
             @Valid @RequestBody AmountRequest request) {
-        return AccountResponse.from(service.deposit(id, request.amount(), idempotencyKey));
+        return MovementResponse.from(service.deposit(id, request.amount(), idempotencyKey));
     }
 
     @Operation(summary = "Saca valor da conta",
-            description = "Header obrigatório Idempotency-Key: repetir a chave não duplica o saque.")
+            description = "Header obrigatório Idempotency-Key: repetir a chave não duplica o saque e devolve o resultado original.")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Saque realizado"),
         @ApiResponse(responseCode = "400", description = "Idempotency-Key ausente ou dados inválidos"),
@@ -83,15 +83,15 @@ public class AccountController {
         @ApiResponse(responseCode = "422", description = "Saldo insuficiente")
     })
     @PostMapping("/{id}/withdraw")
-    public AccountResponse withdraw(
+    public MovementResponse withdraw(
             @PathVariable UUID id,
             @RequestHeader(IDEMPOTENCY_HEADER) @Size(max = 100) String idempotencyKey,
             @Valid @RequestBody AmountRequest request) {
-        return AccountResponse.from(service.withdraw(id, request.amount(), idempotencyKey));
+        return MovementResponse.from(service.withdraw(id, request.amount(), idempotencyKey));
     }
 
     @Operation(summary = "Transfere valor da conta para outra conta",
-            description = "Header obrigatório Idempotency-Key. Retorna a conta de origem atualizada.")
+            description = "Header obrigatório Idempotency-Key. Retorna a conta de origem e o resultado original em retries.")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Transferência realizada"),
         @ApiResponse(responseCode = "400", description = "Idempotency-Key ausente, origem e destino iguais ou dados inválidos"),
@@ -100,10 +100,10 @@ public class AccountController {
         @ApiResponse(responseCode = "422", description = "Saldo insuficiente")
     })
     @PostMapping("/{id}/transfers")
-    public AccountResponse transfer(
+    public MovementResponse transfer(
             @PathVariable UUID id,
             @RequestHeader(IDEMPOTENCY_HEADER) @Size(max = 100) String idempotencyKey,
             @Valid @RequestBody TransferRequest request) {
-        return AccountResponse.from(service.transfer(id, request.targetAccountId(), request.amount(), idempotencyKey));
+        return MovementResponse.from(service.transfer(id, request.targetAccountId(), request.amount(), idempotencyKey));
     }
 }

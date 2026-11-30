@@ -64,7 +64,7 @@ class AssociateIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        jdbcTemplate.execute("TRUNCATE TABLE ledger_entries, accounts");
+        jdbcTemplate.execute("TRUNCATE TABLE ledger_entries, idempotency_keys, accounts");
         associateJPARepository.deleteAll();
         userJPARepository.deleteAll();
     }

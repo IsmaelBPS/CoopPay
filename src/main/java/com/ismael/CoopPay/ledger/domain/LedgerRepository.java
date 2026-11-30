@@ -17,9 +17,5 @@ public interface LedgerRepository {
 
     List<LedgerEntry> findByTransactionId(UUID transactionId);
 
-    Optional<LedgerEntry> findByIdempotencyKeyAndAccountIdAndEntryType(
-            String idempotencyKey,
-            UUID accountId,
-            LedgerEntryType entryType
-    );
+    Optional<LedgerEntry> findByIdempotencyKeyAndAccountId(String idempotencyKey, UUID accountId);
 }

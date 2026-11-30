@@ -27,6 +27,7 @@ import com.ismael.CoopPay.associate.AssociateService;
 import com.ismael.CoopPay.ledger.LedgerService;
 import com.ismael.CoopPay.ledger.domain.LedgerEntry;
 import com.ismael.CoopPay.ledger.domain.LedgerEntryType;
+import com.ismael.CoopPay.idempotency.IdempotencyService;
 import com.ismael.CoopPay.ledger.domain.LedgerOperationType;
 import com.ismael.CoopPay.shared.exception.AccountNotActiveException;
 import com.ismael.CoopPay.shared.exception.InsufficientFundsException;
@@ -42,6 +43,8 @@ class AccountServiceTest {
     private AssociateService associateService;
     @Mock
     private LedgerService ledgerService;
+    @Mock
+    private IdempotencyService idempotencyService;
 
     @InjectMocks
     private AccountService service;
@@ -68,7 +71,7 @@ class AccountServiceTest {
                 .thenReturn(Optional.empty());
         when(accountRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
-        Account result = service.deposit(id, new BigDecimal("5.50"), "k");
+        Account result = service.deposit(id, new BigDecimal("5.50"), "k").account();
 
         assertThat(result.getBalance()).isEqualByComparingTo("15.50");
         verify(ledgerService).recordEntry(any(), eq(id), eq(LedgerEntryType.CREDIT), eq(LedgerOperationType.DEPOSIT),
@@ -81,11 +84,25 @@ class AccountServiceTest {
         when(accountRepository.findByIdForUpdate(id)).thenReturn(Optional.of(account(id, "10.00", AccountStatus.ACTIVE)));
         when(ledgerService.findReplay(any(), any(), any(), any(), any())).thenReturn(Optional.of(org.mockito.Mockito.mock(LedgerEntry.class)));
 
-        Account result = service.deposit(id, new BigDecimal("5.00"), "k");
+        Account result = service.deposit(id, new BigDecimal("5.00"), "k").account();
 
         assertThat(result.getBalance()).isEqualByComparingTo("10.00");
         verify(accountRepository, never()).save(any());
         verify(ledgerService, never()).recordEntry(any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void deposit_shouldReturnOriginalBalance_whenIdempotencyKeyReplayed() {
+        UUID id = UUID.randomUUID();
+        LedgerEntry original = new LedgerEntry(UUID.randomUUID(), UUID.randomUUID(), id, LedgerEntryType.CREDIT,
+                LedgerOperationType.DEPOSIT, new BigDecimal("5.00"), new BigDecimal("7.00"), "k", "Depósito", null);
+        when(accountRepository.findByIdForUpdate(id)).thenReturn(Optional.of(account(id, "99.00", AccountStatus.ACTIVE)));
+        when(ledgerService.findReplay(any(), any(), any(), any(), any())).thenReturn(Optional.of(original));
+
+        AccountMovement result = service.deposit(id, new BigDecimal("5.00"), "k");
+
+        assertThat(result.entry().getBalanceAfter()).isEqualByComparingTo("7.00");
+        assertThat(result.entry()).isSameAs(original);
     }
 
     @Test
@@ -97,6 +114,34 @@ class AccountServiceTest {
         assertThatThrownBy(() -> service.withdraw(id, new BigDecimal("10.01"), "k"))
                 .isInstanceOf(InsufficientFundsException.class);
         verify(accountRepository, never()).save(any());
+    }
+
+    @Test
+    void withdraw_shouldRecordRejection_whenInsufficientFunds() {
+        UUID id = UUID.randomUUID();
+        when(accountRepository.findByIdForUpdate(id)).thenReturn(Optional.of(account(id, "10.00", AccountStatus.ACTIVE)));
+        when(ledgerService.findReplay(any(), any(), any(), any(), any())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.withdraw(id, new BigDecimal("10.01"), "k"))
+                .isInstanceOf(InsufficientFundsException.class);
+
+        verify(idempotencyService).recordRejection(eq("k"), eq(id), any(), any(InsufficientFundsException.class));
+    }
+
+    @Test
+    void withdraw_shouldNotTouchBalanceOrLedger_whenRejectionIsReplayed() {
+        UUID id = UUID.randomUUID();
+        when(accountRepository.findByIdForUpdate(id)).thenReturn(Optional.of(account(id, "500.00", AccountStatus.ACTIVE)));
+        org.mockito.Mockito.doThrow(new InsufficientFundsException("Saldo insuficiente na conta: " + id))
+                .when(idempotencyService).replayRejection(eq("k"), eq(id), any());
+
+        // Saldo hoje cobriria o saque, mas a chave já foi rejeitada: mesma resposta de antes.
+        assertThatThrownBy(() -> service.withdraw(id, new BigDecimal("10.01"), "k"))
+                .isInstanceOf(InsufficientFundsException.class);
+
+        verify(accountRepository, never()).save(any());
+        verify(ledgerService, never()).findReplay(any(), any(), any(), any(), any());
+        verify(idempotencyService, never()).recordRejection(any(), any(), any(), any());
     }
 
     @Test

@@ -66,7 +66,7 @@ class AccountIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        jdbcTemplate.execute("TRUNCATE TABLE ledger_entries, accounts");
+        jdbcTemplate.execute("TRUNCATE TABLE ledger_entries, idempotency_keys, accounts");
         accountJpa.deleteAll();
         associateJpa.deleteAll();
         userJpa.deleteAll();
@@ -217,6 +217,91 @@ class AccountIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"targetAccountId\": \"" + a.getId() + "\", \"amount\": 1.00}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void shouldReturnOriginalResult_whenRetryHappensAfterAnotherMovement() throws Exception {
+        Account account = newAccount();
+
+        mockMvc.perform(post(apiBase + "/accounts/{id}/deposit", account.getId()).header(IDEMPOTENCY_HEADER, "dep-orig")
+                        .contentType(MediaType.APPLICATION_JSON).content(body("10.00")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.balance").value(10.00));
+        accountService.deposit(account.getId(), new BigDecimal("5.00"), "dep-other");
+
+        // Saldo atual é 15.00, mas o retry deve devolver o resultado da primeira chamada.
+        mockMvc.perform(post(apiBase + "/accounts/{id}/deposit", account.getId()).header(IDEMPOTENCY_HEADER, "dep-orig")
+                        .contentType(MediaType.APPLICATION_JSON).content(body("10.00")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.balance").value(10.00))
+                .andExpect(jsonPath("$.transactionId").isNotEmpty())
+                .andExpect(jsonPath("$.amount").value(10.00));
+
+        assertThat(accountService.findById(account.getId()).getBalance()).isEqualByComparingTo("15.00");
+    }
+
+    @Test
+    void shouldReplayRejection_whenRejectedWithdrawalIsRetriedAfterBalanceGrows() throws Exception {
+        Account account = newAccount();
+        accountService.deposit(account.getId(), new BigDecimal("10.00"), "seed");
+
+        mockMvc.perform(post(apiBase + "/accounts/{id}/withdraw", account.getId()).header(IDEMPOTENCY_HEADER, "wd-rejected")
+                        .contentType(MediaType.APPLICATION_JSON).content(body("50.00")))
+                .andExpect(status().isUnprocessableContent());
+        accountService.deposit(account.getId(), new BigDecimal("100.00"), "seed-2");
+
+        // Hoje o saldo (110.00) cobriria o saque, mas a chave já foi rejeitada: mesma resposta e nenhum débito.
+        mockMvc.perform(post(apiBase + "/accounts/{id}/withdraw", account.getId()).header(IDEMPOTENCY_HEADER, "wd-rejected")
+                        .contentType(MediaType.APPLICATION_JSON).content(body("50.00")))
+                .andExpect(status().isUnprocessableContent());
+
+        assertThat(accountService.findById(account.getId()).getBalance()).isEqualByComparingTo("110.00");
+        assertThat(ledgerJpa.count()).isEqualTo(2L);
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM idempotency_keys", Long.class)).isEqualTo(1L);
+    }
+
+    @Test
+    void shouldReject409_whenRejectedKeyIsRetriedWithDifferentAmount() throws Exception {
+        Account account = newAccount();
+
+        mockMvc.perform(post(apiBase + "/accounts/{id}/withdraw", account.getId()).header(IDEMPOTENCY_HEADER, "wd-changed")
+                        .contentType(MediaType.APPLICATION_JSON).content(body("50.00")))
+                .andExpect(status().isUnprocessableContent());
+
+        mockMvc.perform(post(apiBase + "/accounts/{id}/withdraw", account.getId()).header(IDEMPOTENCY_HEADER, "wd-changed")
+                        .contentType(MediaType.APPLICATION_JSON).content(body("1.00")))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void shouldRecordRejection_whenTransferTargetIsBlocked_andKeepBalancesUntouched() throws Exception {
+        Account a = newAccount();
+        Account b = newAccount();
+        accountService.deposit(a.getId(), new BigDecimal("100.00"), "seed");
+        jdbcTemplate.update("UPDATE accounts SET status = 'BLOCKED' WHERE id = ?", b.getId());
+
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(post(apiBase + "/accounts/{id}/transfers", a.getId()).header(IDEMPOTENCY_HEADER, "tr-blocked")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"targetAccountId\": \"" + b.getId() + "\", \"amount\": 30.00}"))
+                    .andExpect(status().isConflict());
+        }
+
+        assertThat(accountService.findById(a.getId()).getBalance()).isEqualByComparingTo("100.00");
+        assertThat(ledgerJpa.count()).isEqualTo(1L);
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM idempotency_keys", Long.class)).isEqualTo(1L);
+    }
+
+    @Test
+    void shouldReject409_whenSameKeyIsReusedForAnotherOperation() throws Exception {
+        Account account = newAccount();
+        accountService.deposit(account.getId(), new BigDecimal("100.00"), "shared-key");
+
+        mockMvc.perform(post(apiBase + "/accounts/{id}/withdraw", account.getId()).header(IDEMPOTENCY_HEADER, "shared-key")
+                        .contentType(MediaType.APPLICATION_JSON).content(body("100.00")))
+                .andExpect(status().isConflict());
+
+        assertThat(accountService.findById(account.getId()).getBalance()).isEqualByComparingTo("100.00");
+        assertThat(ledgerJpa.count()).isEqualTo(1L);
     }
 
     @Test

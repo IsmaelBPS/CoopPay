@@ -68,9 +68,7 @@ class LedgerServiceTest {
         );
 
         when(ledgerRepository.insertIfAbsent(any(LedgerEntry.class))).thenReturn(true);
-        when(ledgerRepository.findByIdempotencyKeyAndAccountIdAndEntryType(
-                idempotencyKey, accountId, LedgerEntryType.DEBIT
-        )).thenReturn(Optional.of(savedEntry));
+        when(ledgerRepository.findByIdempotencyKeyAndAccountId(idempotencyKey, accountId)).thenReturn(Optional.of(savedEntry));
 
         LedgerEntry result = ledgerService.recordEntry(
                 transactionId,
@@ -124,9 +122,7 @@ class LedgerServiceTest {
         );
 
         when(ledgerRepository.insertIfAbsent(any(LedgerEntry.class))).thenReturn(false);
-        when(ledgerRepository.findByIdempotencyKeyAndAccountIdAndEntryType(
-                idempotencyKey, accountId, LedgerEntryType.CREDIT
-        )).thenReturn(Optional.of(existing));
+        when(ledgerRepository.findByIdempotencyKeyAndAccountId(idempotencyKey, accountId)).thenReturn(Optional.of(existing));
 
         LedgerEntry result = ledgerService.recordEntry(
                 transactionId,
@@ -157,9 +153,7 @@ class LedgerServiceTest {
                 "idem-diff", "Depósito", Instant.now()
         );
         when(ledgerRepository.insertIfAbsent(any(LedgerEntry.class))).thenReturn(false);
-        when(ledgerRepository.findByIdempotencyKeyAndAccountIdAndEntryType(
-                "idem-diff", accountId, LedgerEntryType.CREDIT
-        )).thenReturn(Optional.of(existing));
+        when(ledgerRepository.findByIdempotencyKeyAndAccountId("idem-diff", accountId)).thenReturn(Optional.of(existing));
 
         assertThatThrownBy(() -> ledgerService.recordEntry(
                 UUID.randomUUID(), accountId,
@@ -455,7 +449,7 @@ class LedgerServiceTest {
                 new BigDecimal("30.00"), new BigDecimal("70.00"),
                 "tr-1", "Transferência enviada", Instant.now(), UUID.randomUUID()
         );
-        when(ledgerRepository.findByIdempotencyKeyAndAccountIdAndEntryType("tr-1", accountId, LedgerEntryType.DEBIT))
+        when(ledgerRepository.findByIdempotencyKeyAndAccountId("tr-1", accountId))
                 .thenReturn(Optional.of(original));
 
         assertThatThrownBy(() -> ledgerService.findReplay("tr-1", accountId, LedgerEntryType.DEBIT,
@@ -473,13 +467,30 @@ class LedgerServiceTest {
                 new BigDecimal("30.00"), new BigDecimal("70.00"),
                 "tr-2", "Transferência enviada", Instant.now(), targetId
         );
-        when(ledgerRepository.findByIdempotencyKeyAndAccountIdAndEntryType("tr-2", accountId, LedgerEntryType.DEBIT))
+        when(ledgerRepository.findByIdempotencyKeyAndAccountId("tr-2", accountId))
                 .thenReturn(Optional.of(original));
 
         Optional<LedgerEntry> result = ledgerService.findReplay("tr-2", accountId, LedgerEntryType.DEBIT,
                 LedgerOperationType.TRANSFER, new BigDecimal("30.00"), targetId);
 
         assertThat(result).contains(original);
+    }
+
+    @Test
+    void findReplay_shouldThrowConflict_whenSameKeyIsReusedWithAnotherEntryType() {
+        // Chave usada em depósito (CREDIT) e reaproveitada em saque (DEBIT) na mesma conta não é replay.
+        UUID accountId = UUID.randomUUID();
+        LedgerEntry original = new LedgerEntry(
+                UUID.randomUUID(), UUID.randomUUID(), accountId,
+                LedgerEntryType.CREDIT, LedgerOperationType.DEPOSIT,
+                new BigDecimal("30.00"), new BigDecimal("30.00"),
+                "k-1", "Depósito", Instant.now()
+        );
+        when(ledgerRepository.findByIdempotencyKeyAndAccountId("k-1", accountId)).thenReturn(Optional.of(original));
+
+        assertThatThrownBy(() -> ledgerService.findReplay("k-1", accountId, LedgerEntryType.DEBIT,
+                LedgerOperationType.WITHDRAWAL, new BigDecimal("30.00")))
+                .isInstanceOf(ResourceConflictException.class);
     }
 
     @Test
@@ -492,7 +503,7 @@ class LedgerServiceTest {
                 new BigDecimal("30.00"), new BigDecimal("70.00"),
                 "tr-3", "Transferência enviada", Instant.now(), UUID.randomUUID()
         );
-        when(ledgerRepository.findByIdempotencyKeyAndAccountIdAndEntryType("tr-3", accountId, LedgerEntryType.DEBIT))
+        when(ledgerRepository.findByIdempotencyKeyAndAccountId("tr-3", accountId))
                 .thenReturn(Optional.of(original));
 
         assertThatThrownBy(() -> ledgerService.findReplay("tr-3", accountId, LedgerEntryType.DEBIT,

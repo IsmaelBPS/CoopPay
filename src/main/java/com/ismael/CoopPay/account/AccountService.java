@@ -10,8 +10,12 @@ import com.ismael.CoopPay.account.domain.Account;
 import com.ismael.CoopPay.account.domain.AccountRepository;
 import com.ismael.CoopPay.associate.AssociateService;
 import com.ismael.CoopPay.ledger.LedgerService;
+import com.ismael.CoopPay.idempotency.IdempotencyService;
+import com.ismael.CoopPay.ledger.domain.LedgerEntry;
 import com.ismael.CoopPay.ledger.domain.LedgerEntryType;
 import com.ismael.CoopPay.ledger.domain.LedgerOperationType;
+import com.ismael.CoopPay.shared.exception.AccountNotActiveException;
+import com.ismael.CoopPay.shared.exception.InsufficientFundsException;
 import com.ismael.CoopPay.shared.exception.ResourceConflictException;
 import com.ismael.CoopPay.shared.exception.ResourceNotFoundException;
 
@@ -26,6 +30,7 @@ public class AccountService {
 
     private final AccountRepository accountRepository;
     private final MeterRegistry meterRegistry;
+    private final IdempotencyService idempotencyService;
     private final AssociateService associateService;
     private final LedgerService ledgerService;
 
@@ -46,40 +51,46 @@ public class AccountService {
         return accountRepository.findById(id).orElseThrow(() -> notFound(id));
     }
 
-    @Transactional
-    public Account deposit(UUID accountId, BigDecimal amount, String idempotencyKey) {
+    @Transactional(noRollbackFor = {InsufficientFundsException.class, AccountNotActiveException.class})
+    public AccountMovement deposit(UUID accountId, BigDecimal amount, String idempotencyKey) {
         validateAmount(amount);
         String key = requireIdempotencyKey(idempotencyKey);
         Account account = lock(accountId);
         // Retry com a mesma chave não pode creditar duas vezes.
-        if (ledgerService.findReplay(key, accountId, LedgerEntryType.CREDIT, LedgerOperationType.DEPOSIT, amount).isPresent()) {
-            return account;
+        String hash = IdempotencyService.requestHash(LedgerOperationType.DEPOSIT, accountId, null, amount);
+        idempotencyService.replayRejection(key, accountId, hash);
+        var replay = ledgerService.findReplay(key, accountId, LedgerEntryType.CREDIT, LedgerOperationType.DEPOSIT, amount);
+        if (replay.isPresent()) {
+            return new AccountMovement(account, replay.get());
         }
-        account.credit(amount);
+        recordingRejection(key, accountId, hash, () -> account.credit(amount));
         Account saved = accountRepository.save(account);
-        ledgerService.recordEntry(UUID.randomUUID(), accountId, LedgerEntryType.CREDIT,
+        LedgerEntry entry = ledgerService.recordEntry(UUID.randomUUID(), accountId, LedgerEntryType.CREDIT,
                 LedgerOperationType.DEPOSIT, amount, saved.getBalance(), key, "Depósito");
-        return saved;
+        return new AccountMovement(saved, entry);
     }
 
-    @Transactional
-    public Account withdraw(UUID accountId, BigDecimal amount, String idempotencyKey) {
+    @Transactional(noRollbackFor = {InsufficientFundsException.class, AccountNotActiveException.class})
+    public AccountMovement withdraw(UUID accountId, BigDecimal amount, String idempotencyKey) {
         validateAmount(amount);
         String key = requireIdempotencyKey(idempotencyKey);
         Account account = lock(accountId);
-        if (ledgerService.findReplay(key, accountId, LedgerEntryType.DEBIT, LedgerOperationType.WITHDRAWAL, amount).isPresent()) {
-            return account;
+        String hash = IdempotencyService.requestHash(LedgerOperationType.WITHDRAWAL, accountId, null, amount);
+        idempotencyService.replayRejection(key, accountId, hash);
+        var replay = ledgerService.findReplay(key, accountId, LedgerEntryType.DEBIT, LedgerOperationType.WITHDRAWAL, amount);
+        if (replay.isPresent()) {
+            return new AccountMovement(account, replay.get());
         }
-        account.debit(amount);
+        recordingRejection(key, accountId, hash, () -> account.debit(amount));
         Account saved = accountRepository.save(account);
-        ledgerService.recordEntry(UUID.randomUUID(), accountId, LedgerEntryType.DEBIT,
+        LedgerEntry entry = ledgerService.recordEntry(UUID.randomUUID(), accountId, LedgerEntryType.DEBIT,
                 LedgerOperationType.WITHDRAWAL, amount, saved.getBalance(), key, "Saque");
-        return saved;
+        return new AccountMovement(saved, entry);
     }
 
-    /** Retorna a conta de origem após a transferência. */
-    @Transactional
-    public Account transfer(UUID sourceId, UUID targetId, BigDecimal amount, String idempotencyKey) {
+    /** Retorna a conta de origem e o lançamento de débito da transferência. */
+    @Transactional(noRollbackFor = {InsufficientFundsException.class, AccountNotActiveException.class})
+    public AccountMovement transfer(UUID sourceId, UUID targetId, BigDecimal amount, String idempotencyKey) {
         validateAmount(amount);
         if (sourceId.equals(targetId)) {
             throw new IllegalArgumentException("Conta de origem e destino devem ser diferentes");
@@ -92,19 +103,37 @@ public class AccountService {
         Account source = sourceFirst ? first : second;
         Account target = sourceFirst ? second : first;
 
-        if (ledgerService.findReplay(key, sourceId, LedgerEntryType.DEBIT, LedgerOperationType.TRANSFER, amount, targetId).isPresent()) {
-            return source;
+        String hash = IdempotencyService.requestHash(LedgerOperationType.TRANSFER, sourceId, targetId, amount);
+        idempotencyService.replayRejection(key, sourceId, hash);
+        var replay = ledgerService.findReplay(key, sourceId, LedgerEntryType.DEBIT, LedgerOperationType.TRANSFER, amount, targetId);
+        if (replay.isPresent()) {
+            return new AccountMovement(source, replay.get());
         }
-        source.debit(amount);
-        target.credit(amount);
+        recordingRejection(key, sourceId, hash, () -> {
+            source.debit(amount);
+            target.credit(amount);
+        });
         Account savedSource = accountRepository.save(source);
         Account savedTarget = accountRepository.save(target);
         UUID transactionId = UUID.randomUUID();
-        ledgerService.recordEntry(transactionId, sourceId, LedgerEntryType.DEBIT,
+        LedgerEntry debit = ledgerService.recordEntry(transactionId, sourceId, LedgerEntryType.DEBIT,
                 LedgerOperationType.TRANSFER, amount, savedSource.getBalance(), key, "Transferência enviada", targetId);
         ledgerService.recordEntry(transactionId, targetId, LedgerEntryType.CREDIT,
                 LedgerOperationType.TRANSFER, amount, savedTarget.getBalance(), key, "Transferência recebida", sourceId);
-        return savedSource;
+        return new AccountMovement(savedSource, debit);
+    }
+
+    /**
+     * Rejeição de negócio fica gravada junto da chave (retry devolve a mesma rejeição) e a transação confirma
+     * mesmo assim: os métodos públicos usam noRollbackFor. Nada foi persistido antes da rejeição.
+     */
+    private void recordingRejection(String key, UUID accountId, String hash, Runnable mutation) {
+        try {
+            mutation.run();
+        } catch (InsufficientFundsException | AccountNotActiveException e) {
+            idempotencyService.recordRejection(key, accountId, hash, e);
+            throw e;
+        }
     }
 
     private Account lock(UUID id) {

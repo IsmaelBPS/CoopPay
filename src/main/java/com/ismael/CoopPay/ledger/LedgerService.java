@@ -79,11 +79,10 @@ public class LedgerService {
         );
         // Insert atômico: quem perde a corrida cai no ramo idempotente em vez de estourar unique violation.
         boolean inserted = ledgerRepository.insertIfAbsent(candidate);
-        LedgerEntry saved = ledgerRepository.findByIdempotencyKeyAndAccountIdAndEntryType(
-                idempotencyKey, accountId, entryType).orElseThrow();
+        LedgerEntry saved = ledgerRepository.findByIdempotencyKeyAndAccountId(idempotencyKey, accountId).orElseThrow();
 
         if (!inserted) {
-            assertSamePayload(saved, idempotencyKey, amount, operationType, targetAccountId);
+            assertSamePayload(saved, idempotencyKey, entryType, amount, operationType, targetAccountId);
             meterRegistry.counter(
                     "cooppay.ledger.entries.idempotent_hits",
                     "entry_type", entryType.name(),
@@ -126,9 +125,9 @@ public class LedgerService {
             BigDecimal amount,
             UUID targetAccountId
     ) {
-        return ledgerRepository.findByIdempotencyKeyAndAccountIdAndEntryType(idempotencyKey, accountId, entryType)
+        return ledgerRepository.findByIdempotencyKeyAndAccountId(idempotencyKey, accountId)
                 .map(saved -> {
-                    assertSamePayload(saved, idempotencyKey, amount, operationType, targetAccountId);
+                    assertSamePayload(saved, idempotencyKey, entryType, amount, operationType, targetAccountId);
                     return saved;
                 });
     }
@@ -149,15 +148,17 @@ public class LedgerService {
         return ledgerRepository.findByTransactionId(transactionId);
     }
 
-    /** Mesma chave só é replay se valor, operação e destino forem iguais. */
+    /** Mesma chave só é replay se tipo, valor, operação e destino forem iguais. */
     private void assertSamePayload(
             LedgerEntry saved,
             String idempotencyKey,
+            LedgerEntryType entryType,
             BigDecimal amount,
             LedgerOperationType operationType,
             UUID targetAccountId
     ) {
-        if (saved.getAmount().compareTo(amount) != 0
+        if (saved.getEntryType() != entryType
+                || saved.getAmount().compareTo(amount) != 0
                 || saved.getOperationType() != operationType
                 || !Objects.equals(saved.getTargetAccountId(), targetAccountId)) {
             throw new ResourceConflictException(

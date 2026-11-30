@@ -19,11 +19,7 @@ public interface LedgerEntryJPARepository extends JpaRepository<LedgerEntryEntit
 
     List<LedgerEntryEntity> findByTransactionIdOrderByCreatedAtAsc(UUID transactionId);
 
-    Optional<LedgerEntryEntity> findByIdempotencyKeyAndAccountIdAndEntryType(
-            String idempotencyKey,
-            UUID accountId,
-            LedgerEntryType entryType
-    );
+    Optional<LedgerEntryEntity> findByIdempotencyKeyAndAccountId(String idempotencyKey, UUID accountId);
 
     // ON CONFLICT mantém a transação sã no Postgres (um INSERT que viola unique a abortaria).
     @Modifying
@@ -32,7 +28,7 @@ public interface LedgerEntryJPARepository extends JpaRepository<LedgerEntryEntit
                                         amount, balance_after, idempotency_key, description, created_at, target_account_id)
             VALUES (:id, :transactionId, :accountId, :entryType, :operationType,
                     :amount, :balanceAfter, :idempotencyKey, :description, :createdAt, :targetAccountId)
-            ON CONFLICT ON CONSTRAINT uk_ledger_idempotency_account_entry DO NOTHING
+            ON CONFLICT ON CONSTRAINT uk_ledger_idempotency_account DO NOTHING
             """, nativeQuery = true)
     int insertIfAbsent(
             @Param("id") UUID id,

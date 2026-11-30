@@ -130,7 +130,7 @@ curl -X POST http://localhost:3499/api/v1/associates \
 | `POST` | `/api/v1/accounts/{id}/withdraw` | Saque (exige `Idempotency-Key`) |
 | `POST` | `/api/v1/accounts/{id}/transfers` | Transferência para outra conta (exige `Idempotency-Key`) |
 
-As operações de depósito, saque e transferência exigem o header `Idempotency-Key` (máx. 100 caracteres; `400` quando ausente). Valores monetários aceitam no máximo 2 casas decimais e devem ser maiores que zero.
+As operações de depósito, saque e transferência exigem o header `Idempotency-Key` (máx. 100 caracteres; `400` quando ausente). Retries com a mesma chave devolvem o resultado original (`balance` é o saldo logo após a operação, com `transactionId` e `amount`); rejeições de negócio (`422` saldo insuficiente, `409` conta inativa) também são repetidas com a mesma chave; a mesma chave com dados ou operação diferentes retorna `409`. Valores monetários aceitam no máximo 2 casas decimais e devem ser maiores que zero.
 
 Exemplos:
 ```sh
@@ -201,11 +201,12 @@ A pipeline de CI (`.github/workflows/ci.yml`) roda a cada push na `main` e em pu
 - [x] Ledger imutável de movimentações para auditoria e rastreabilidade (`@Immutable` na entidade, trigger no PostgreSQL bloqueando `UPDATE`/`DELETE` e FK `ledger_entries.account_id` → `accounts`)
 - [ ] Idempotência obrigatória nas movimentações (PRD: retry não pode duplicar débito/crédito):
   - [x] Header `Idempotency-Key` obrigatório em depósito, saque e transferência (400 quando ausente), removendo a geração aleatória de chave em `AccountService.keyOrRandom`
-  - [ ] Persistir o destino da transferência no ledger (migration `V6`, sem alterar a `V2`) e comparar o payload completo no replay, retornando 409 em divergência
-  - [ ] Replay devolve o resultado original da operação, e não o saldo atual da conta
+  - [x] Persistir o destino da transferência no ledger (migration `V6`, sem alterar a `V2`) e comparar o payload completo no replay, retornando 409 em divergência
+  - [x] Replay devolve o resultado original da operação, e não o saldo atual da conta (`balance` = `balance_after` do lançamento, mais `transactionId` e `amount` na resposta)
+  - [x] Chave de idempotência única por conta (migration `V9`): reutilizá-la em outra operação (ex.: depósito e depois saque) retorna 409
   - [ ] Escopo da chave definido junto com a autenticação (por associado autenticado, e não só por conta)
-  - [ ] Avaliar tabela `idempotency_keys` (hash do request + resposta armazenada) para cobrir operações rejeitadas
-  - [ ] Testes: retry sem header, retry com destino diferente, retry idêntico sem novo débito e requisições paralelas com a mesma chave gerando um único débito
+  - [x] Tabela `idempotency_keys` (migration `V10`, hash do request + rejeição armazenada) cobrindo operações rejeitadas por regra de negócio (saldo insuficiente, conta inativa): o retry com a mesma chave devolve a mesma rejeição e não reavalia o saldo atual; a transação confirma a rejeição via `noRollbackFor`. Sucessos continuam sendo reproduzidos a partir do ledger
+  - [x] Testes: retry sem header, retry com destino diferente, retry idêntico sem novo débito e requisições paralelas com a mesma chave gerando um único débito, replay após outra movimentação, chave reutilizada em outra operação e replay de rejeições
 - [ ] Mensageria Assíncrona (Apache Kafka):
   - [ ] Definição de tópicos e contratos de eventos financeiros (ex.: depósito, saque e transferência confirmados)
   - [ ] Publicação confiável pós-commit (`@TransactionalEventListener(AFTER_COMMIT)` ou padrão Transactional Outbox) evitando eventos de transações que sofreram rollback

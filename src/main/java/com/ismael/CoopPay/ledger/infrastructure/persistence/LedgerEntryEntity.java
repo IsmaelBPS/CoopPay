@@ -30,8 +30,8 @@ import lombok.NoArgsConstructor;
 @Table(
     name = "ledger_entries",
     uniqueConstraints = @UniqueConstraint(
-        name = "uk_ledger_idempotency_account_entry",
-        columnNames = {"idempotency_key", "account_id", "entry_type"}
+        name = "uk_ledger_idempotency_account",
+        columnNames = {"idempotency_key", "account_id"}
     )
 )
 @Getter

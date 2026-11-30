@@ -64,12 +64,8 @@ public class LedgerRepositoryAdapter implements LedgerRepository {
     }
 
     @Override
-    public Optional<LedgerEntry> findByIdempotencyKeyAndAccountIdAndEntryType(
-            String idempotencyKey,
-            UUID accountId,
-            LedgerEntryType entryType
-    ) {
-        return jpaRepository.findByIdempotencyKeyAndAccountIdAndEntryType(idempotencyKey, accountId, entryType)
+    public Optional<LedgerEntry> findByIdempotencyKeyAndAccountId(String idempotencyKey, UUID accountId) {
+        return jpaRepository.findByIdempotencyKeyAndAccountId(idempotencyKey, accountId)
                 .map(LedgerEntryEntity::toDomain);
     }
 }
