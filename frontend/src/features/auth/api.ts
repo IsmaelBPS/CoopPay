@@ -2,14 +2,14 @@ import { apiRequest } from '../../shared/api/http';
 import type { AuthUser, LoginCredentials, LoginResult, TokenResponse, UserRole } from './types';
 
 function derivedDisplayNameFromEmail(email: string): string {
-  const localPart = email.split('@')[0] ?? 'Associado';
+  const localPart = email.split('@')[0] ?? 'Cooperado';
   const words = localPart
     .split(/[._-]+/)
     .map((part) => part.trim())
     .filter(Boolean)
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase());
 
-  return words.length > 0 ? words.join(' ') : 'Associado CoopPay';
+  return words.length > 0 ? words.join(' ') : 'Cooperado CoopPay';
 }
 
 interface JwtClaims {
@@ -30,7 +30,7 @@ function decodeJwtClaims(token: string): JwtClaims {
   }
 }
 
-// O token não carrega o nome (muda com o tempo); busca no cadastro do próprio associado.
+// O token não carrega o nome (muda com o tempo); busca no cadastro do próprio cooperado.
 async function fetchAssociateName(associateId: string, token: string): Promise<string | null> {
   try {
     const associate = await apiRequest<{ name: string }>(`/associates/${encodeURIComponent(associateId)}`, {

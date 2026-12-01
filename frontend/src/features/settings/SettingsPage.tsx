@@ -26,7 +26,7 @@ export function SettingsPage() {
 
   const [copiedBanner, setCopiedBanner] = useState(false);
 
-  const displayName = user?.name || user?.email || 'Associado';
+  const displayName = user?.name || user?.email || 'Cooperado';
   const statusLabel = authMode === 'api' ? 'API conectada' : 'Sessão local';
 
   const handleCopyEmail = async () => {
@@ -57,7 +57,7 @@ export function SettingsPage() {
         <VStack gap={4}>
           <HStack justify="between" vAlign="center" wrap="wrap" gap={3}>
             <Heading level={2}>
-              Perfil do associado
+              Perfil do cooperado
             </Heading>
             <HStack gap={2} vAlign="center">
               <Badge variant={authMode === 'api' ? 'green' : 'neutral'} label={statusLabel} />

@@ -4,39 +4,20 @@ import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useLocation } from 'react-router-dom';
 import { ApiError } from '../../shared/api/http';
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog';
 import { useAccessibleFormValidation } from '../../shared/hooks/useAccessibleFormValidation';
 import {
-  createAssociate,
   deleteAssociate,
   getAssociate,
   updateAssociate,
 } from './api';
+import { loadRecentAssociates, saveRecentAssociates } from './recent';
 import type { AssociateResponse, AssociateType } from './types';
 
-const RECENT_KEY = 'cooppay.recentAssociates';
 const UUID_PATTERN =
   '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$';
-
-function loadRecentAssociates(): AssociateResponse[] {
-  try {
-    const raw = sessionStorage.getItem(RECENT_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as AssociateResponse[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveRecentAssociates(items: AssociateResponse[]): void {
-  try {
-    sessionStorage.setItem(RECENT_KEY, JSON.stringify(items.slice(0, 8)));
-  } catch {
-    // Ignore storage quota errors
-  }
-}
 
 function formatTypeLabel(type: AssociateType): string {
   return type === 'COMPANY' ? 'Pessoa Jurídica' : 'Pessoa Física';
@@ -45,30 +26,24 @@ function formatTypeLabel(type: AssociateType): string {
 export function AssociatesPage() {
   const queryClient = useQueryClient();
 
-  const createFormRef = useRef<HTMLFormElement>(null);
   const lookupFormRef = useRef<HTMLFormElement>(null);
   const editFormRef = useRef<HTMLFormElement>(null);
 
-  useAccessibleFormValidation(createFormRef);
   useAccessibleFormValidation(lookupFormRef);
 
   const [recentAssociates, setRecentAssociates] = useState<AssociateResponse[]>(() =>
     loadRecentAssociates(),
   );
-  const [selectedId, setSelectedId] = useState<string>(() => recentAssociates[0]?.id ?? '');
-  const [lookupInput, setLookupInput] = useState<string>('');
+  const location = useLocation();
+  const stateId = (location.state as { selectedId?: string } | null)?.selectedId;
+  const [selectedId, setSelectedId] = useState<string>(() => stateId ?? recentAssociates[0]?.id ?? '');
+  const [lookupInput, setLookupInput] = useState<string>(() => stateId ?? '');
   const [feedback, setFeedback] = useState<{
     status: 'success' | 'error';
     title: string;
     description?: string;
   } | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
-
-  // Create form state
-  const [createName, setCreateName] = useState('');
-  const [createEmail, setCreateEmail] = useState('');
-  const [createPassword, setCreatePassword] = useState('');
-  const [createType, setCreateType] = useState<AssociateType>('INDIVIDUAL');
 
   // Edit form state
   const [editName, setEditName] = useState('');
@@ -109,34 +84,6 @@ export function AssociatesPage() {
     }
   }, [associateQuery.data]);
 
-  const createMutation = useMutation({
-    mutationFn: createAssociate,
-    onSuccess: (created) => {
-      queryClient.setQueryData(['associate', created.id], created);
-      upsertRecent(created);
-      setSelectedId(created.id);
-      setLookupInput(created.id);
-      setCreateName('');
-      setCreateEmail('');
-      setCreatePassword('');
-      setCreateType('INDIVIDUAL');
-      createFormRef.current?.reset();
-      setFeedback({
-        status: 'success',
-        title: 'Associado cadastrado com sucesso',
-        description: `${created.name} (${created.id})`,
-      });
-    },
-    onError: (err) => {
-      const msg = err instanceof ApiError ? err.message : 'Não foi possível cadastrar o associado.';
-      setFeedback({
-        status: 'error',
-        title: 'Falha ao cadastrar associado',
-        description: msg,
-      });
-    },
-  });
-
   const updateMutation = useMutation({
     mutationFn: ({ id, name, email, type }: { id: string; name: string; email: string; type: AssociateType }) =>
       updateAssociate(id, { name, email, type }),
@@ -145,15 +92,15 @@ export function AssociatesPage() {
       upsertRecent(updated);
       setFeedback({
         status: 'success',
-        title: 'Dados do associado atualizados',
+        title: 'Dados do cooperado atualizados',
         description: `${updated.name} — ${updated.email}`,
       });
     },
     onError: (err) => {
-      const msg = err instanceof ApiError ? err.message : 'Não foi possível atualizar o associado.';
+      const msg = err instanceof ApiError ? err.message : 'Não foi possível atualizar o cooperado.';
       setFeedback({
         status: 'error',
-        title: 'Falha ao atualizar associado',
+        title: 'Falha ao atualizar cooperado',
         description: msg,
       });
     },
@@ -168,34 +115,20 @@ export function AssociatesPage() {
       setConfirmDeleteOpen(false);
       setFeedback({
         status: 'success',
-        title: 'Associado removido',
+        title: 'Cooperado removido',
         description: `Registro ${deletedId} excluído do núcleo CoopPay.`,
       });
     },
     onError: (err) => {
       setConfirmDeleteOpen(false);
-      const msg = err instanceof ApiError ? err.message : 'Não foi possível remover o associado.';
+      const msg = err instanceof ApiError ? err.message : 'Não foi possível remover o cooperado.';
       setFeedback({
         status: 'error',
-        title: 'Falha ao remover associado',
+        title: 'Falha ao remover cooperado',
         description: msg,
       });
     },
   });
-
-  const handleCreateSubmit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (!e.currentTarget.checkValidity()) {
-      return;
-    }
-    setFeedback(null);
-    createMutation.mutate({
-      name: createName.trim(),
-      email: createEmail.trim(),
-      password: createPassword,
-      type: createType,
-    });
-  };
 
   const handleLookupSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -237,153 +170,20 @@ export function AssociatesPage() {
         />
       )}
 
-      <div className="coop-grid-2">
-        <Card padding={5}>
-          <div className="coop-card-header">
-            <h2 className="coop-card-title">
-              <span className="sicredi-dot" aria-hidden="true" />
-              Cadastrar associado
-            </h2>
-            <Badge variant="green" label="POST /associates" />
-          </div>
-
-          <form ref={createFormRef} className="coop-form" onSubmit={handleCreateSubmit}>
-            <div className="coop-field">
-              <label htmlFor="create-name" className="coop-label">
-                Nome completo
-              </label>
-              <span id="create-name-hint" className="coop-hint">
-                Nome civil ou razão social do associado
-              </span>
-              <input
-                id="create-name"
-                name="name"
-                type="text"
-                required
-                minLength={2}
-                autoComplete="name"
-                className="coop-input"
-                aria-describedby="create-name-hint"
-                data-error="create-name-error"
-                value={createName}
-                onChange={(e) => setCreateName(e.target.value)}
-              />
-              <div id="create-name-error" className="error-msg">
-                <span role="img" aria-label="Erro">
-                  ❌
-                </span>{' '}
-                Informe o nome completo (mínimo 2 caracteres).
-              </div>
-            </div>
-
-            <div className="coop-field">
-              <label htmlFor="create-email" className="coop-label">
-                E-mail
-              </label>
-              <span id="create-email-hint" className="coop-hint">
-                Formato esperado: nome@cooppay.com
-              </span>
-              <input
-                id="create-email"
-                name="email"
-                type="email"
-                required
-                autoComplete="email"
-                className="coop-input"
-                aria-describedby="create-email-hint"
-                data-error="create-email-error"
-                value={createEmail}
-                onChange={(e) => setCreateEmail(e.target.value)}
-              />
-              <div id="create-email-error" className="error-msg">
-                <span role="img" aria-label="Erro">
-                  ❌
-                </span>{' '}
-                Digite um endereço de e-mail válido, como nome@cooppay.com.
-              </div>
-            </div>
-
-            <div className="coop-field">
-              <label htmlFor="create-password" className="coop-label">
-                Senha de acesso
-              </label>
-              <span id="create-password-hint" className="coop-hint">
-                Mínimo de 6 caracteres para cadastro inicial
-              </span>
-              <input
-                id="create-password"
-                name="password"
-                type="password"
-                required
-                minLength={6}
-                autoComplete="new-password"
-                className="coop-input"
-                aria-describedby="create-password-hint"
-                data-error="create-password-error"
-                value={createPassword}
-                onChange={(e) => setCreatePassword(e.target.value)}
-              />
-              <div id="create-password-error" className="error-msg">
-                <span role="img" aria-label="Erro">
-                  ❌
-                </span>{' '}
-                A senha precisa ter pelo menos 6 caracteres.
-              </div>
-            </div>
-
-            <div className="coop-field">
-              <label htmlFor="create-type" className="coop-label">
-                Tipo de associado
-              </label>
-              <span id="create-type-hint" className="coop-hint">
-                Selecione Pessoa Física ou Jurídica
-              </span>
-              <select
-                id="create-type"
-                name="type"
-                required
-                className="coop-select"
-                aria-describedby="create-type-hint"
-                data-error="create-type-error"
-                value={createType}
-                onChange={(e) => setCreateType(e.target.value as AssociateType)}
-              >
-                <option value="INDIVIDUAL">Pessoa Física</option>
-                <option value="COMPANY">Pessoa Jurídica</option>
-              </select>
-              <div id="create-type-error" className="error-msg">
-                <span role="img" aria-label="Erro">
-                  ❌
-                </span>{' '}
-                Selecione o tipo do associado.
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
-              <Button
-                type="submit"
-                variant="primary"
-                label="Cadastrar associado"
-                isLoading={createMutation.isPending}
-              />
-            </div>
-          </form>
-        </Card>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+        <div className="coop-grid-2" style={{ alignItems: 'start' }}>
           <Card padding={5}>
             <div className="coop-card-header">
               <h2 className="coop-card-title">
                 <span className="sicredi-dot" aria-hidden="true" />
-                Consultar associado por ID
+                Consultar cooperado por ID
               </h2>
-              <Badge variant="neutral" label="GET /associates/{id}" />
             </div>
 
             <form ref={lookupFormRef} className="coop-form" onSubmit={handleLookupSubmit}>
               <div className="coop-field">
                 <label htmlFor="lookup-id" className="coop-label">
-                  UUID do associado
+                  UUID do cooperado
                 </label>
                 <span id="lookup-id-hint" className="coop-hint">
                   O backend atual expõe consulta por UUID (ex.: 550e8400-e29b-41d4-a716-446655440000)
@@ -413,7 +213,7 @@ export function AssociatesPage() {
                 <Button
                   type="submit"
                   variant="secondary"
-                  label="Buscar associado"
+                  label="Buscar cooperado"
                   isLoading={associateQuery.isFetching}
                 />
               </div>
@@ -476,7 +276,7 @@ export function AssociatesPage() {
           {selectedId && associateQuery.isError && (
             <Banner
               status="error"
-              title="Associado não encontrado"
+              title="Cooperado não encontrado"
               description={
                 associateQuery.error instanceof ApiError
                   ? associateQuery.error.message
@@ -490,7 +290,7 @@ export function AssociatesPage() {
               <div className="coop-card-header">
                 <h2 className="coop-card-title">
                   <span className="sicredi-dot" aria-hidden="true" />
-                  Editar ou remover associado
+                  Editar ou remover cooperado
                 </h2>
                 <Badge
                   variant={activeAssociate.type === 'COMPANY' ? 'info' : 'green'}
@@ -571,7 +371,7 @@ export function AssociatesPage() {
                     <span role="img" aria-label="Erro">
                       ❌
                     </span>{' '}
-                    Selecione o tipo do associado.
+                    Selecione o tipo do cooperado.
                   </div>
                 </div>
 
@@ -587,7 +387,7 @@ export function AssociatesPage() {
                   <Button
                     type="button"
                     variant="destructive"
-                    label="Remover associado"
+                    label="Remover cooperado"
                     onClick={() => setConfirmDeleteOpen(true)}
                   />
                   <Button
@@ -605,11 +405,11 @@ export function AssociatesPage() {
 
       <ConfirmDialog
         open={confirmDeleteOpen}
-        title="Remover associado?"
+        title="Remover cooperado?"
         description={
           activeAssociate
             ? `Esta ação excluirá permanentemente o registro de ${activeAssociate.name} (${activeAssociate.email}).`
-            : 'Confirma a remoção deste associado?'
+            : 'Confirma a remoção deste cooperado?'
         }
         confirmLabel="Sim, remover"
         cancelLabel="Cancelar"

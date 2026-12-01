@@ -22,7 +22,7 @@ const MODE_OPTIONS = [
 
 export function LedgerPage() {
   const isAdmin = useIsAdmin();
-  // Consulta por transação é só de ADMIN; associado vê apenas o extrato da própria conta (mode fica 'account').
+  // Consulta por transação é só de ADMIN; cooperado vê apenas o extrato da própria conta (mode fica 'account').
   const [mode, setMode] = useState<SearchMode>('account');
   const [input, setInput] = useState('');
   const [search, setSearch] = useState<{ mode: SearchMode; id: string } | null>(null);
@@ -70,6 +70,35 @@ export function LedgerPage() {
 
       {query.isError && (
         <Banner status="error" title="Não foi possível carregar o extrato" description={query.error.message} />
+      )}
+
+      {query.data && query.data.length > 0 && (
+        <div className="coop-stats">
+          <div className="coop-stat-card">
+            <span className="coop-stat-label">Entradas</span>
+            <b className="coop-stat-value">
+              {formatCurrencyBRL(
+                query.data.filter((r) => r.entryType === 'CREDIT').reduce((s, r) => s + Number(r.amount), 0),
+              )}
+            </b>
+          </div>
+          <div className="coop-stat-card">
+            <span className="coop-stat-label">Saídas</span>
+            <b className="coop-stat-value">
+              {formatCurrencyBRL(
+                query.data.filter((r) => r.entryType !== 'CREDIT').reduce((s, r) => s + Number(r.amount), 0),
+              )}
+            </b>
+          </div>
+          <div className="coop-stat-card">
+            <span className="coop-stat-label">Saldo</span>
+            <b className="coop-stat-value">
+              {formatCurrencyBRL(
+                [...query.data].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0].balanceAfter,
+              )}
+            </b>
+          </div>
+        </div>
       )}
 
       {query.data && (

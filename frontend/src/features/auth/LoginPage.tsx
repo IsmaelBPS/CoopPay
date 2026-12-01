@@ -44,7 +44,7 @@ const fullWidthStyle: CSSProperties = {
 function getEmailError(value: string): string | undefined {
   const trimmed = value.trim();
   if (!trimmed) {
-    return 'Informe seu e-mail de associado.';
+    return 'Informe seu e-mail de cooperado.';
   }
   if (!EMAIL_PATTERN.test(trimmed)) {
     return 'Informe um e-mail válido no formato nome@cooppay.com.';
@@ -124,8 +124,8 @@ export function LoginPage() {
   };
 
   return (
-    <Center role="main" axis="both" padding={6} minHeight="100dvh" style={pageStyle}>
-      <VStack gap={5} hAlign="center" width="100%" maxWidth={420}>
+    <div className="login-split" style={pageStyle}>
+      <aside className="login-side">
         <HStack gap={3} vAlign="center">
           <Center width={44} height={44} aria-hidden="true" style={brandMarkStyle}>
             C
@@ -140,6 +140,22 @@ export function LoginPage() {
           </VStack>
         </HStack>
 
+        <VStack gap={6}>
+          <h2 className="login-side-title">Seus pagamentos cooperativos, com clareza e confiança.</h2>
+          <ul className="login-side-list">
+            <li>Movimentações com concorrência de saldo controlada</li>
+            <li>Extrato com rastreabilidade em tempo real</li>
+            <li>Gestão completa para a equipe administrativa</li>
+          </ul>
+        </VStack>
+
+        <Text type="supporting" color="secondary">
+          Acesso exclusivo para cooperados
+        </Text>
+      </aside>
+
+      <Center role="main" axis="both" className="login-main">
+        <VStack gap={5} hAlign="center" width="100%" maxWidth={420}>
         <Card padding={8} width="100%" elevation="none">
           <VStack gap={5} hAlign="stretch">
             <VStack gap={1}>
@@ -152,7 +168,7 @@ export function LoginPage() {
                 </Heading>
               </HStack>
               <Text type="body" color="secondary" size="sm">
-                Informe suas credenciais de associado para continuar.
+                Informe suas credenciais de cooperado para continuar.
               </Text>
             </VStack>
 
@@ -187,7 +203,7 @@ export function LoginPage() {
                   id="login-email"
                   htmlName="email"
                   label="E-mail"
-                  description="Formato: associado@cooppay.com"
+                  description="Formato: cooperado@cooppay.com"
                   type="email"
                   size="lg"
                   width="100%"
@@ -279,17 +295,14 @@ export function LoginPage() {
 
             <HStack justify="between" vAlign="center" wrap="wrap" gap={2}>
               <Text type="supporting" color="secondary">
-                Acesso exclusivo para associados
+                Acesso exclusivo para cooperados
               </Text>
               <Badge variant="green" label="Ambiente seguro" />
             </HStack>
           </VStack>
         </Card>
-
-        <Text type="supporting" color="secondary" justify="center">
-          CoopPay · Cooperativismo financeiro com rastreabilidade em tempo real
-        </Text>
-      </VStack>
-    </Center>
+        </VStack>
+      </Center>
+    </div>
   );
 }

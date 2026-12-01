@@ -8,7 +8,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Repository;
 
 import com.ismael.CoopPay.ledger.domain.LedgerEntry;
-import com.ismael.CoopPay.ledger.domain.LedgerEntryType;
+
 import com.ismael.CoopPay.ledger.domain.LedgerRepository;
 
 import lombok.RequiredArgsConstructor;

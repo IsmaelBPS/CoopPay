@@ -87,7 +87,7 @@ export function AccountsPage() {
         <Card padding={5}>
           <VStack gap={4}>
             <Heading level={3}>Abrir conta</Heading>
-            <TextInput label="ID do associado" description="POST /accounts" value={associateId} onChange={setAssociateId} />
+            <TextInput label="ID do cooperado" description="POST /accounts" value={associateId} onChange={setAssociateId} />
             <HStack hAlign="end">
               <Button
                 variant="primary"
@@ -118,16 +118,26 @@ export function AccountsPage() {
       </Grid>
 
       {account && (
+        <div className="coop-stats">
+          <div className="coop-stat-card">
+            <span className="coop-stat-label">Saldo em conta</span>
+            <b className="coop-stat-value">{formatCurrencyBRL(account.balance)}</b>
+          </div>
+          <div className="coop-stat-card">
+            <span className="coop-stat-label">Situação</span>
+            <b className="coop-stat-value">{account.status}</b>
+          </div>
+          <div className="coop-stat-card">
+            <span className="coop-stat-label">Conta</span>
+            <b className="coop-stat-value" style={{ fontSize: '1rem' }}>{account.id}</b>
+          </div>
+        </div>
+      )}
+
+      {account && (
         <Card padding={5}>
           <VStack gap={4}>
-            <VStack gap={0}>
-              <Text type="supporting">
-                {account.status} · {account.id}
-              </Text>
-              <Text weight="bold" hasTabularNumbers>
-                Saldo: {formatCurrencyBRL(account.balance)}
-              </Text>
-            </VStack>
+            <Text type="supporting">Operações na conta</Text>
             <TextInput label="Valor (R$)" inputMode="decimal" value={amount} onChange={setAmount} />
             <TextInput label="Conta de destino (transferência)" value={targetId} onChange={setTargetId} />
             <HStack gap={2}>

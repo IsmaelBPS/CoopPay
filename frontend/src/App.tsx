@@ -5,6 +5,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { cooppayTheme } from './design/cooppayTheme';
 import { AccountsPage } from './features/accounts/AccountsPage';
 import { AssociatesPage } from './features/associates/AssociatesPage';
+import { CreateAssociatePage } from './features/associates/CreateAssociatePage';
 import { LoginPage } from './features/auth/LoginPage';
 import { RequireAuth } from './features/auth/RequireAuth';
 import { HomeRedirect, RequireAdmin } from './features/auth/RoleRoutes';
@@ -39,6 +40,7 @@ export function App() {
                 <Route path="/" element={<HomeRedirect />} />
                 <Route element={<RequireAdmin />}>
                   <Route path="/associates" element={<AssociatesPage />} />
+                  <Route path="/associates/new" element={<CreateAssociatePage />} />
                 </Route>
                 <Route path="/accounts" element={<AccountsPage />} />
                 <Route path="/ledger" element={<LedgerPage />} />

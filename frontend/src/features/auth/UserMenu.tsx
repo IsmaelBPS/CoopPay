@@ -32,7 +32,7 @@ export function UserMenu() {
     };
   }, []);
 
-  const displayName = user?.name || user?.email || 'Associado';
+  const displayName = user?.name || user?.email || 'Cooperado';
   const statusLabel = authMode === 'api' ? 'API conectada' : 'Sessão local';
 
   const handleCopyEmail = async () => {
@@ -80,7 +80,7 @@ export function UserMenu() {
           id: 'profile',
           icon: 'info',
           label: 'Meu perfil',
-          description: 'Dados do associado e sessão ativa',
+          description: 'Dados do cooperado e sessão ativa',
           onClick: () => navigate('/settings'),
         },
         {
